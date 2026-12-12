@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en" id="top">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17130e">
+  <title>CopyWiz – Fast File Copier for Windows, macOS &amp; Linux</title>
+  <meta name="claude:search" content="Landing page for CopyWiz, a small fast file copier for Windows, macOS and Linux. Visitors compare measured copy times against robocopy and xcopy in a tabbed race chart, read how it works, see terminal examples and find download links. Dark warm-brown page with amber accents, in the style of the SpaceWiz and FindWiz sites.">
+  <meta name="description" content="CopyWiz is a small, free file copier for Windows, macOS, and Linux that picks the fastest way to move every file and tells you exactly what arrived.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://linkek.github.io/CopyWiz/">
+  <link rel="icon" type="image/svg+xml" href="assets/copywiz.svg">
+  <link rel="stylesheet" href="assets/site.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="CopyWiz">
+  <meta property="og:title" content="CopyWiz – Fast File Copier for Windows, macOS &amp; Linux">
+  <meta property="og:description" content="Picks the fastest way to move every file. Checks every byte if you ask.">
+  <meta property="og:url" content="https://linkek.github.io/CopyWiz/">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "CopyWiz",
+    "url": "https://linkek.github.io/CopyWiz/",
+    "description": "A fast file copier and copy library for Windows, macOS, and Linux.",
+    "operatingSystem": ["Windows", "macOS", "Linux"],
+    "applicationCategory": "UtilitiesApplication",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav class="shell nav" aria-label="Main navigation">
+      <a class="brand" href="#top"><img src="assets/copywiz.svg" width="36" height="36" alt="">CopyWiz</a>
+      <div class="nav-links">
+        <a class="desktop-nav" href="#how-it-works">How it works</a>
+        <a class="desktop-nav" href="#numbers">Benchmarks</a>
+        <a class="desktop-nav" href="#terminal">CLI</a>
+        <a href="https://github.com/Linkek/CopyWiz">GitHub</a>
+        <a class="nav-download" href="#download">Download</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero shell" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">Fast file copier</p>
+        <h1 id="hero-title">Copy at full speed<span>.</span></h1>
+        <p class="hero-description">One tiny program for Windows, macOS and Linux. It picks the quickest way to move every file, checks every byte if you ask, and tells you what it couldn’t keep.</p>
+        <div class="hero-actions"><a class="button" href="#download">Get CopyWiz</a><a href="#race">See the race</a></div>
+        <div class="os-row" aria-label="Runs on"><span>Windows</span><span>macOS</span><span>Linux</span><span>~0.6 MB</span></div>
+      </div>
+
+      <figure class="hero-demo" id="race" aria-label="Measured copy times">
+        <div class="race">
+          <div class="window-header"><span><img src="assets/copywiz.svg" width="23" height="23" alt="">Copy race</span><span class="preview-label">Lower is faster</span></div>
+          <div class="race-tabs" role="tablist" aria-label="Choose a race">
+            <button type="button" role="tab" data-race="big" aria-selected="true">One big file</button>
+            <button type="button" role="tab" data-race="small" aria-selected="false">18,573 small files</button>
+            <button type="button" role="tab" data-race="hdd" aria-selected="false">Small files → HDD</button>
+          </div>
+          <div class="race-body">
+            <p class="race-note" id="race-note">One 3.65 GB movie, SSD → SSD.</p>
+            <div id="race-lanes" aria-live="polite"><div class="lane cwz"><b>CopyWiz</b><div class="track"><div class="bar" style="width:90.2%"></div></div><span>1.93 s</span></div><div class="lane"><b>robocopy /MT:8</b><div class="track"><div class="bar" style="width:90.7%"></div></div><span>1.94 s</span></div><div class="lane"><b>robocopy /MT:32</b><div class="track"><div class="bar" style="width:94.9%"></div></div><span>2.03 s</span></div><div class="lane"><b>xcopy</b><div class="track"><div class="bar" style="width:100.0%"></div></div><span>2.14 s</span></div></div>
+          </div>
+        </div>
+        <figcaption>Measured on Windows 11 with Defender on, cold cache, median of 3 rounds. robocopy and xcopy only exist on Windows; CopyWiz runs everywhere.</figcaption>
+        <noscript><p class="noscript-note">Enable JavaScript to see the race chart, or read the numbers below.</p></noscript>
+      </figure>
+    </section>
+
+    <section class="workflow shell" id="how-it-works" aria-labelledby="workflow-title">
+      <div class="workflow-intro"><h2 id="workflow-title">How it works</h2><p>CopyWiz doesn’t have one trick. It has a ladder of them and picks the right rung for every file.</p></div>
+      <div class="feature-list">
+        <article class="feature"><span class="feature-icon result-icon" aria-hidden="true"></span><div><h3>It knows your disks</h3><p>SSD, spinning hard disk or network share: CopyWiz checks without admin rights. Hard disks get one long, calm stream per file instead of a seek storm; SSDs and shares get many requests in flight.</p></div></article>
+        <article class="feature"><span class="feature-icon result-icon" aria-hidden="true"></span><div><h3>Cheapest move first</h3><p>If the filesystem can clone a file instantly (ReFS, APFS, Btrfs, XFS), it does. Otherwise it hands the file to the operating system’s own copy engine, pre-sizes files so the disk lays them out in one go, and sets timestamps without reopening anything.</p></div></article>
+        <article class="feature"><span class="feature-icon result-icon" aria-hidden="true"></span><div><h3>Proof, not hope</h3><p>Add <code>--verify</code> and every file is hashed with BLAKE3 through the handles that are already open, so checking costs about 10% instead of a second full read.</p></div></article>
+        <article class="feature"><span class="feature-icon result-icon" aria-hidden="true"></span><div><h3>Honest reports</h3><p>Every run lists what couldn’t be carried over (permissions, links, streams) and retries the hiccups networks and antivirus cause. Never silently skips a file; xcopy did, 961 times, in our tests.</p></div></article>
+      </div>
+    </section>
+
+    <section class="proof shell" id="numbers" aria-labelledby="numbers-title">
+      <h2 id="numbers-title">The numbers.</h2>
+      <div class="proof-grid">
+        <div class="stat"><strong>1.93 s</strong><p>for a 3.65 GB movie, SSD to SSD: level with robocopy (1.94 s), ahead of xcopy (2.14 s).</p></div>
+        <div class="stat"><strong>5×</strong><p>faster on 18,573 small files than CopyWiz’s own first version (3.55 s instead of 17.96 s), found by measuring, not guessing.</p></div>
+        <div class="stat"><strong>0</strong><p>files dropped in any benchmark run. Every run is checked file by file against SHA-256 hashes of the source.</p></div>
+      </div>
+      <p class="honest">Where it isn’t first yet: on an SSD with many small files, Windows’ own robocopy still wins (2.89 s vs 3.55 s). Most of that gap is Windows Defender scanning a new, unsigned program’s files harder than Microsoft’s own tool. Code-signing and more tuning are next. Every run, method and dataset is in the repo’s benchmark database.</p>
+    </section>
+
+    <section class="terminal-section" id="terminal" aria-labelledby="terminal-title">
+      <div class="terminal-layout shell">
+        <div><h2 id="terminal-title">Two names, one wizard.</h2><p>Type <code>copywiz</code>, or <code>cwz</code> when you’re in a hurry, just like <code>swz</code> for SpaceWiz and <code>fwz</code> for FindWiz. Embed it anywhere through the Rust crate or the C library.</p><a href="https://github.com/Linkek/CopyWiz#readme">Read the guide</a></div>
+        <div class="terminal-panel"><p>Terminal</p><pre><code><span aria-hidden="true">$ </span>cwz copy ~/Projects /mnt/backup/Projects
+<span aria-hidden="true">$ </span>cwz copy --verify movie.mkv /Volumes/NAS/Movies
+<span aria-hidden="true">$ </span>cwz media D:\ \\nas\share
+<span aria-hidden="true">$ </span>copywiz copy --json big-folder E:\archive</code></pre></div>
+      </div>
+    </section>
+
+    <section class="download-section" id="download" aria-labelledby="download-title">
+      <div class="shell">
+        <div class="download-heading"><h2 id="download-title">Download CopyWiz.</h2><p>Both names, <code>copywiz</code> and <code>cwz</code>, plus the C library. Free.</p></div>
+        <div class="download-grid">
+          <article class="download-card">
+            <h3>Windows x64</h3>
+            <p>Unzip and run <code>cwz.exe</code>, or let the installer put it on your PATH.</p>
+            <a class="download-primary" href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-windows-x64.zip">Windows <small>ZIP</small></a>
+            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/install.ps1">PowerShell installer <small>PS1</small></a>
+          </article>
+          <article class="download-card">
+            <h3>macOS</h3>
+            <p>One universal archive for Apple Silicon and Intel Macs.</p>
+            <a class="download-primary" href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz">Universal <small>TAR.GZ</small></a>
+            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.tar.gz">Apple Silicon <small>TAR.GZ</small></a>
+            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-intel.tar.gz">Intel <small>TAR.GZ</small></a>
+          </article>
+          <article class="download-card">
+            <h3>Linux</h3>
+            <p>Packages for Debian, Ubuntu and Fedora, or a portable archive.</p>
+            <a class="download-primary" href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.deb">Debian and Ubuntu x64 <small>DEB</small></a>
+            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm">Fedora x64 <small>RPM</small></a>
+            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz">Portable x64 <small>TAR.GZ</small></a>
+            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb">Debian and Ubuntu arm64 <small>DEB</small></a>
+            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz">Portable arm64 <small>TAR.GZ</small></a>
+          </article>
+        </div>
+        <div class="release-links"><a href="https://github.com/Linkek/CopyWiz/releases/latest/download/install.sh">Shell installer for macOS and Linux</a><a href="https://github.com/Linkek/CopyWiz/releases/latest">Release notes</a><a href="https://github.com/Linkek/CopyWiz/releases/latest/download/SHA256SUMS">SHA-256 checksums</a><a href="https://github.com/Linkek/CopyWiz#install">Setup instructions</a><a href="https://github.com/Linkek/CopyWiz/blob/main/FINDINGS.md">Benchmark log</a></div>
+      </div>
+    </section>
+
+    <aside class="companion shell" aria-labelledby="companion-title">
+      <div><h2 id="companion-title">Part of the Wiz family.</h2><p>See what fills your disk with SpaceWiz. Find any file by name with FindWiz.</p></div>
+      <div class="release-links"><a href="https://linkek.github.io/SpaceWiz/">SpaceWiz <span aria-hidden="true">↗</span></a><a href="https://linkek.github.io/FindWiz/">FindWiz <span aria-hidden="true">↗</span></a></div>
+    </aside>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-layout">
+      <a class="brand" href="#top"><img src="assets/copywiz.svg" width="30" height="30" alt="">CopyWiz</a>
+      <div><a href="https://github.com/Linkek/CopyWiz">Source on GitHub</a><a href="https://github.com/Linkek/CopyWiz/issues">Report an issue</a></div>
+    </div>
+  </footer>
+  <script src="assets/site.js"></script>
+</body>
+</html>

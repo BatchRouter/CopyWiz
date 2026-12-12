@@ -1,0 +1,16 @@
+[package]
+name = "copywiz-ffi"
+description = "C ABI for copywiz-core, so any language can embed it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "copywiz"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+copywiz-core = { path = "../copywiz-core" }

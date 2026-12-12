@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Merge the Apple Silicon and Intel archives into copywiz-macos-universal.tar.gz.
+#   bash packaging/universal.sh <dist-dir>
+set -euo pipefail
+dist=$(cd "$1" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/arm" "$work/intel" "$work/uni"
+tar -xzf "$dist/copywiz-macos-apple-silicon.tar.gz" -C "$work/arm"
+tar -xzf "$dist/copywiz-macos-intel.tar.gz" -C "$work/intel"
+cp -R "$work/arm/." "$work/uni/"
+for f in copywiz cwz lib/libcopywiz.dylib lib/libcopywiz.a; do
+    lipo -create "$work/arm/$f" "$work/intel/$f" -output "$work/uni/$f"
+done
+codesign --force --sign - "$work/uni/copywiz" "$work/uni/cwz" "$work/uni/lib/libcopywiz.dylib"
+lipo -info "$work/uni/copywiz"
+tar -C "$work/uni" -czf "$dist/copywiz-macos-universal.tar.gz" .

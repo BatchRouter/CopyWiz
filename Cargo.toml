@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = ["crates/copywiz-core", "crates/copywiz-cli", "crates/copywiz-ffi"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Linkek/CopyWiz"
+homepage = "https://linkek.github.io/CopyWiz/"
+rust-version = "1.80"
+
+[workspace.dependencies]
+rayon = "1.10"
+walkdir = "2.5"
+blake3 = "1.5"
+reflink-copy = "0.1"
+
+# Library builds (copywiz.dll / .so / .dylib): panics must unwind so the C API can turn them
+# into an error code instead of killing the host program.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+strip = true
+
+# Shipping build of the `cwz` command: aborting on panic drops the unwinding machinery.
+[profile.dist]
+inherits = "release"
+panic = "abort"
+
+# Same, optimized for size, except the hashing hot loop.
+[profile.dist-small]
+inherits = "dist"
+opt-level = "s"
+
+[profile.dist-small.package.blake3]
+opt-level = 3

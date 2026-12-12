@@ -1,0 +1,842 @@
+//! copywiz-core: a cross-platform copy engine.
+//!
+//! One call, [`copy`], moves a file or a directory tree. For every file the planner picks the
+//! cheapest rung of the "trick ladder" (clone -> OS copy -> buffered -> parallel chunks), falls
+//! back down the ladder on failure, optionally verifies with BLAKE3, and the returned [`Summary`]
+//! says exactly what was done and what was not preserved.
+
+pub mod medium;
+pub mod plan;
+#[path = "io.rs"]
+mod prim;
+mod meta;
+mod json;
+pub mod govern;
+
+use plan::{choose_strategy, fallback, FileFacts, PlanConfig, Strategy};
+use prim::Digest;
+use rayon::prelude::*;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+pub use plan::Strategy as CopyStrategy;
+
+/// Progress snapshot handed to the optional progress callback after each file.
+#[derive(Debug, Clone, Copy)]
+pub struct Progress {
+    pub files_done: u64,
+    pub files_total: u64,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
+}
+
+pub type ProgressFn = dyn Fn(Progress) + Send + Sync;
+
+#[derive(Clone)]
+pub struct Options {
+    /// Worker threads; 0 = automatic, chosen from the storage types (see `plan::auto_threads`).
+    pub threads: usize,
+    /// Hash source and destination with BLAKE3 and compare.
+    pub verify: bool,
+    /// Try copy-on-write clones when source and destination share a volume.
+    pub allow_clone: bool,
+    /// Chunk size for parallel copy of big files.
+    pub chunk_size: u64,
+    /// Files at or above this size may be copied in parallel chunks.
+    pub chunk_threshold: u64,
+    pub preserve_times: bool,
+    pub preserve_permissions: bool,
+    /// Unix only; needs root. Failures are counted, not fatal.
+    pub preserve_owner: bool,
+    /// Experiments / benchmarking: use this strategy for every file (falls back on failure).
+    pub force_strategy: Option<Strategy>,
+    /// Windows: OS copies of files at or above this size bypass the file cache
+    /// (CopyFileExW + COPY_FILE_NO_BUFFERING, like robocopy /J). `u64::MAX` = never.
+    pub unbuffered_threshold: u64,
+    /// In what order files are handed to the workers (two-pass mode only).
+    pub order: Order,
+    /// Retries per file for transient errors (access denied, sharing/lock violation, network).
+    pub retries: u32,
+    /// Tune the number of parallel copies while copying (when `threads` is 0).
+    pub adaptive: bool,
+    /// Hand files out from one shared in-order queue instead of rayon's split ranges
+    /// (two-pass mode). Big files then rely on their own strategy for parallelism.
+    pub queue: bool,
+    /// Windows: use CopyFile2 (as robocopy does) for OS copies instead of CopyFileExW.
+    pub copyfile2: bool,
+    /// Windows: extra COPY_FILE_* flags OR'd into every OS copy (experiments).
+    pub win_copy_flags: u32,
+    /// Windows: extra CreateFile flags when CopyWiz opens sources itself (experiments).
+    pub win_src_flags: u32,
+    /// Start copying while the tree is still being scanned (folders are created as found).
+    /// Hides scan time, e.g. over a network share; files are copied in walk order.
+    pub pipeline: bool,
+    /// Close written files on this many background threads (0 = close inline). Helps when
+    /// closing is slow, e.g. Windows Defender scanning on close. Only for files CopyWiz writes itself.
+    pub deferred_close: usize,
+    /// Set to true from another thread to stop early.
+    pub cancel: Option<Arc<AtomicBool>>,
+    pub progress: Option<Arc<ProgressFn>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    /// Biggest first: no giant file starts last and leaves the other threads idle at the end.
+    SizeDesc,
+    /// Directory walk order: each worker stays inside a few folders (less folder-lock contention).
+    Walk,
+    /// Files >= chunk_threshold first (biggest first), then the rest in walk order.
+    BigThenWalk,
+}
+
+impl Order {
+    pub fn parse(s: &str) -> Option<Order> {
+        Some(match s {
+            "size" => Order::SizeDesc,
+            "walk" => Order::Walk,
+            "big-then-walk" => Order::BigThenWalk,
+            _ => return None,
+        })
+    }
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            threads: 0,
+            verify: false,
+            allow_clone: true,
+            chunk_size: 16 << 20,
+            chunk_threshold: 64 << 20,
+            preserve_times: true,
+            preserve_permissions: true,
+            preserve_owner: true,
+            force_strategy: None,
+            // Only truly huge OS copies bypass the cache. Unbuffered lands data on disk sooner but
+            // returns later (dev-4 movie SSD->SSD: 2.23 s + 0.01 s flush vs ~1.9 s + 0.73 s), so it
+            // is kept for files big enough to flush everything else out of the cache.
+            unbuffered_threshold: 8 << 30,
+            order: Order::BigThenWalk,
+            deferred_close: 0,
+            pipeline: false,
+            copyfile2: false,
+            win_copy_flags: 0,
+            win_src_flags: 0,
+            queue: false,
+            // Opt-in until it has been benchmarked on every route (see FINDINGS.md).
+            adaptive: false,
+            retries: 3,
+            cancel: None,
+            progress: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FileError {
+    pub path: String,
+    pub op: &'static str,
+    pub message: String,
+}
+
+/// What happened, including what was *not* carried over.
+#[derive(Debug, Default, Clone)]
+pub struct Summary {
+    pub files_total: u64,
+    pub files_copied: u64,
+    pub files_failed: u64,
+    /// Retry attempts made for transient errors.
+    pub retries: u64,
+    pub bytes_copied: u64,
+    pub dirs_created: u64,
+    pub symlinks_created: u64,
+    pub hardlinks_created: u64,
+    pub verified_files: u64,
+    pub verify_mismatches: u64,
+    pub elapsed_secs: f64,
+    pub throughput_mb_s: f64,
+    pub threads: usize,
+    /// Self-tuning trace: (seconds, worker limit, measured rate).
+    pub governor: Vec<govern::Step>,
+    pub src_medium: Option<medium::Medium>,
+    pub dst_medium: Option<medium::Medium>,
+    /// How many files each strategy handled.
+    pub strategies: BTreeMap<String, u64>,
+    /// Counts of things that could not be preserved in this run.
+    pub dropped: BTreeMap<String, u64>,
+    /// Things this version never preserves.
+    pub limitations: Vec<String>,
+    /// First 1000 errors.
+    pub errors: Vec<FileError>,
+    pub errors_total: u64,
+    /// Seconds spent in each phase: scan, mkdir, copy, finish (links + folder metadata).
+    pub phases: Vec<(&'static str, f64)>,
+}
+
+impl Summary {
+    pub fn ok(&self) -> bool {
+        self.files_failed == 0 && self.verify_mismatches == 0 && self.errors_total == 0
+    }
+}
+
+struct FileJob {
+    src: PathBuf,
+    dst: PathBuf,
+    size: u64,
+    meta: fs::Metadata,
+}
+
+const COUNT_VERIFY_INLINE: usize = 4;
+const COUNT_VERIFY_REOPEN: usize = 5;
+
+struct Shared<'a> {
+    opts: &'a Options,
+    cfg: PlanConfig,
+    same_volume: bool,
+    src_medium: medium::Medium,
+    dst_medium: medium::Medium,
+    clone_unsupported: AtomicBool,
+    files_total: AtomicU64,
+    bytes_total: AtomicU64,
+    files_done: AtomicU64,
+    bytes_done: AtomicU64,
+    failed: AtomicU64,
+    retried: AtomicU64,
+    verified: AtomicU64,
+    mismatches: AtomicU64,
+    /// Per-strategy file counts (index = `Strategy as usize`), then verify-path counts.
+    counts: [AtomicU64; 6],
+    dropped: Mutex<BTreeMap<String, u64>>,
+    errors: Mutex<(Vec<FileError>, u64)>,
+    /// Handles to close on background threads (Defender scans on close on Windows).
+    closer: Option<std::sync::mpsc::SyncSender<fs::File>>,
+}
+
+impl Shared<'_> {
+    fn close(&self, f: fs::File) {
+        match &self.closer {
+            Some(tx) => {
+                if let Err(e) = tx.send(f) {
+                    drop(e.0);
+                }
+            }
+            None => drop(f),
+        }
+    }
+    fn error(&self, path: &Path, op: &'static str, e: &io::Error) {
+        let mut g = self.errors.lock().unwrap();
+        g.1 += 1;
+        if g.0.len() < 1000 {
+            g.0.push(FileError { path: path.display().to_string(), op, message: e.to_string() });
+        }
+    }
+    fn drop_count(&self, what: &str) {
+        *self.dropped.lock().unwrap().entry(what.to_string()).or_default() += 1;
+    }
+    fn cancelled(&self) -> bool {
+        self.opts.cancel.as_ref().is_some_and(|c| c.load(Relaxed))
+    }
+}
+
+/// Copy `src` (a file or a directory) to `dst`.
+///
+/// A directory's *contents* go into `dst`, which is created if needed.
+/// A file goes to `dst`, or into `dst` if `dst` is an existing directory.
+pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
+    let start = Instant::now();
+    let src_meta = fs::symlink_metadata(src)?;
+    let is_dir = src_meta.is_dir();
+    let streaming = is_dir && opts.pipeline;
+    let mut scan = Scan::default();
+    let dirs_created: u64;
+
+    if is_dir {
+        fs::create_dir_all(dst)?;
+        if !streaming {
+            scan_tree(src, dst, &mut scan, &mut |_| {}, None);
+        }
+    } else {
+        let target = if dst.is_dir() {
+            dst.join(src.file_name().ok_or_else(|| io::Error::other("source has no file name"))?)
+        } else {
+            dst.to_path_buf()
+        };
+        if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fs::create_dir_all(parent)?;
+        }
+        scan.files.push(FileJob { src: src.to_path_buf(), dst: target, size: src_meta.len(), meta: src_meta.clone() });
+    }
+    let t_scan = start.elapsed().as_secs_f64();
+
+    let volume_probe = if is_dir { dst.to_path_buf() } else { scan.files[0].dst.parent().map_or(dst.to_path_buf(), Path::to_path_buf) };
+    let (src_medium, dst_medium) = (medium::detect(src), medium::detect(&volume_probe));
+    let threads = if opts.threads == 0 {
+        plan::auto_threads(src_medium, dst_medium, std::thread::available_parallelism().map_or(4, |n| n.get()))
+    } else {
+        opts.threads
+    };
+    // Self-tuning only when the user didn't fix a thread count; it starts from the route default.
+    let adaptive = opts.adaptive && opts.threads == 0 && !streaming;
+    let threads_max = plan::max_threads(src_medium, dst_medium);
+    let mut final_threads = threads;
+    let mut governor: Vec<govern::Step> = Vec::new();
+
+    let mut closers = Vec::new();
+    let closer = (opts.deferred_close > 0).then(|| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<fs::File>(4096);
+        let rx = Arc::new(Mutex::new(rx));
+        for _ in 0..opts.deferred_close {
+            let rx = rx.clone();
+            closers.push(std::thread::spawn(move || loop {
+                let next = rx.lock().unwrap().recv();
+                match next {
+                    Ok(f) => drop(f),
+                    Err(_) => return,
+                }
+            }));
+        }
+        tx
+    });
+
+    let mut shared = Shared {
+        closer,
+        opts,
+        cfg: PlanConfig { allow_clone: opts.allow_clone, verify: opts.verify, chunk_threshold: opts.chunk_threshold },
+        same_volume: same_volume(src, &volume_probe),
+        src_medium,
+        dst_medium,
+        clone_unsupported: AtomicBool::new(false),
+        files_total: AtomicU64::new(scan.files.len() as u64),
+        bytes_total: AtomicU64::new(scan.files.iter().map(|f| f.size).sum()),
+        files_done: AtomicU64::new(0),
+        bytes_done: AtomicU64::new(0),
+        failed: AtomicU64::new(0),
+        retried: AtomicU64::new(0),
+        verified: AtomicU64::new(0),
+        mismatches: AtomicU64::new(0),
+        counts: Default::default(),
+        dropped: Mutex::new(BTreeMap::new()),
+        errors: Mutex::new((Vec::new(), 0)),
+    };
+
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(io::Error::other)?;
+    let t_mkdir;
+    if streaming {
+        // Scanner thread walks the tree, creates folders as it meets them (parents come first)
+        // and hands files to the copy workers immediately: copying starts before scanning ends.
+        let (tx, rx) = std::sync::mpsc::sync_channel::<FileJob>(16_384);
+        let sh = &shared;
+        let (s2, created) = std::thread::scope(|sc| {
+            let scanner = sc.spawn(move || {
+                let mut s2 = Scan::default();
+                let mut created = 0u64;
+                scan_tree(src, dst, &mut s2, &mut |job: FileJob| {
+                    sh.files_total.fetch_add(1, Relaxed);
+                    sh.bytes_total.fetch_add(job.size, Relaxed);
+                    let _ = tx.send(job);
+                }, Some(&mut created));
+                (s2, created)
+            });
+            pool.install(|| rx.into_iter().par_bridge().for_each(|job| work(sh, &job)));
+            scanner.join().expect("scanner thread panicked")
+        });
+        scan = s2;
+        dirs_created = created;
+        t_mkdir = t_scan;
+    } else {
+        // Directories first: one depth level at a time (parents before children), each level
+        // in parallel. Walk order already lists parents before children.
+        let created = AtomicU64::new(0);
+        let mut by_depth: BTreeMap<usize, Vec<&PathBuf>> = BTreeMap::new();
+        for (d, _) in &scan.dirs {
+            by_depth.entry(d.components().count()).or_default().push(d);
+        }
+        pool.install(|| {
+            for level in by_depth.values() {
+                level.par_iter().for_each(|d| match fs::create_dir(d) {
+                    Ok(()) => {
+                        created.fetch_add(1, Relaxed);
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                    Err(e) => shared.error(d, "mkdir", &e),
+                });
+            }
+        });
+        dirs_created = created.into_inner();
+        t_mkdir = start.elapsed().as_secs_f64();
+        match opts.order {
+            // Biggest first: a giant file started last would leave every other thread idle at the end.
+            Order::SizeDesc => scan.files.sort_unstable_by_key(|f| std::cmp::Reverse(f.size)),
+            Order::Walk => {}
+            Order::BigThenWalk => {
+                let t = opts.chunk_threshold;
+                // Stable sort keeps walk order inside each group.
+                scan.files.sort_by_key(|f| if f.size >= t { (0, std::cmp::Reverse(f.size)) } else { (1, std::cmp::Reverse(0)) });
+            }
+        }
+        let sh = &shared;
+        if adaptive {
+            // Self-tuning: a gate admits `limit` workers at a time; a controller thread moves the
+            // limit by measured throughput. Work units: one per file plus one per 256 KiB.
+            let gate = govern::Gate::new(threads);
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let finished = AtomicBool::new(false);
+            let files = &scan.files;
+            let max = threads_max;
+            let trace = std::thread::scope(|sc| {
+                let ctl = sc.spawn(|| {
+                    govern::control(
+                        &gate,
+                        max,
+                        &finished,
+                        || sh.files_done.load(Relaxed) as f64 + sh.bytes_done.load(Relaxed) as f64 / 262_144.0,
+                        || sh.files_done.load(Relaxed),
+                    )
+                });
+                let workers: Vec<_> = (0..max)
+                    .map(|_| {
+                        sc.spawn(|| loop {
+                            gate.acquire();
+                            let i = next.fetch_add(1, Relaxed);
+                            let Some(job) = files.get(i) else {
+                                gate.release();
+                                return;
+                            };
+                            work(sh, job);
+                            gate.release();
+                        })
+                    })
+                    .collect();
+                for w in workers {
+                    let _ = w.join();
+                }
+                finished.store(true, Relaxed);
+                ctl.join().unwrap_or_default()
+            });
+            final_threads = gate.limit();
+            governor = trace;
+        } else if opts.queue {
+            // One shared cursor: every thread takes the next file in order, so all threads work
+            // through the same folders together (like robocopy), instead of rayon's split ranges.
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let files = &scan.files;
+            std::thread::scope(|sc| {
+                for _ in 0..threads {
+                    sc.spawn(|| loop {
+                        let i = next.fetch_add(1, Relaxed);
+                        let Some(job) = files.get(i) else { return };
+                        work(sh, job);
+                    });
+                }
+            });
+        } else {
+            pool.install(|| scan.files.par_iter().for_each(|job| work(sh, job)));
+        }
+    }
+    for (p, e) in &scan.errors {
+        shared.error(p, "scan", e);
+    }
+    for (k, v) in &scan.dropped {
+        *shared.dropped.lock().unwrap().entry(k.clone()).or_default() += v;
+    }
+
+    let t_copy = start.elapsed().as_secs_f64();
+    // Every handle must be closed before links, directory times and the summary.
+    drop(shared.closer.take());
+    for t in closers {
+        let _ = t.join();
+    }
+
+    let hardlinks_created = make_hardlinks(&shared, &scan.hardlinks);
+    let symlinks_created = make_symlinks(&shared, &scan.symlinks);
+
+    // Directory timestamps last, after every child exists (creating children changes a
+    // directory's mtime; setting a child's times does not). Order between folders doesn't matter.
+    pool.install(|| {
+        scan.dirs.par_iter().for_each(|(d, m)| {
+            if let Err(e) = meta::apply(d, m, opts.preserve_times, opts.preserve_permissions) {
+                shared.drop_count("dir_metadata_not_applied");
+                shared.error(d, "dir-metadata", &e);
+            }
+        })
+    });
+    if is_dir {
+        if let Err(e) = meta::apply(dst, &src_meta, opts.preserve_times, opts.preserve_permissions) {
+            shared.error(dst, "dir-metadata", &e);
+        }
+    }
+
+    let elapsed = start.elapsed().as_secs_f64();
+    let bytes = shared.bytes_done.load(Relaxed);
+    let failed = shared.failed.load(Relaxed);
+    let (errors, errors_total) = shared.errors.into_inner().unwrap();
+    Ok(Summary {
+        files_total: shared.files_total.load(Relaxed),
+        files_copied: shared.files_done.load(Relaxed) - failed,
+        files_failed: failed,
+        retries: shared.retried.load(Relaxed),
+        bytes_copied: bytes,
+        dirs_created,
+        symlinks_created,
+        hardlinks_created,
+        verified_files: shared.verified.load(Relaxed),
+        verify_mismatches: shared.mismatches.load(Relaxed),
+        elapsed_secs: elapsed,
+        throughput_mb_s: if elapsed > 0.0 { bytes as f64 / elapsed / 1e6 } else { 0.0 },
+        threads: final_threads,
+        governor,
+        src_medium: Some(shared.src_medium),
+        dst_medium: Some(shared.dst_medium),
+        strategies: {
+            let names = ["clone", "os_copy", "buffered", "chunked", "verify_inline", "verify_reopen"];
+            names.iter().zip(&shared.counts).filter_map(|(n, c)| {
+                let v = c.load(Relaxed);
+                (v > 0).then(|| (n.to_string(), v))
+            }).collect()
+        },
+        dropped: shared.dropped.into_inner().unwrap(),
+        limitations: meta::limitations(),
+        errors,
+        errors_total,
+        phases: vec![("scan", t_scan), ("mkdir", t_mkdir - t_scan), ("copy", t_copy - t_mkdir), ("finish", elapsed - t_copy)],
+    })
+}
+
+/// Errors worth retrying: they often clear up on their own within moments.
+fn is_transient(e: &io::Error) -> bool {
+    use io::ErrorKind::*;
+    if matches!(e.kind(), PermissionDenied | Interrupted | TimedOut | ConnectionReset | ConnectionAborted | WouldBlock) {
+        return true;
+    }
+    // Windows: ERROR_SHARING_VIOLATION 32, ERROR_LOCK_VIOLATION 33, ERROR_NETNAME_DELETED 64,
+    // ERROR_UNEXP_NET_ERR 59, ERROR_SEM_TIMEOUT 121, ERROR_DELETE_PENDING 303.
+    cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33 | 59 | 64 | 121 | 303))
+}
+
+/// One file, as run by a worker thread.
+fn work(sh: &Shared, job: &FileJob) {
+    if sh.cancelled() {
+        return;
+    }
+    let mut result = copy_one(sh, job);
+    // Transient failures (an SMB share still finishing a delete, a file briefly locked by an
+    // antivirus or indexer, a network hiccup) get a few retries with growing pauses.
+    for attempt in 0..sh.opts.retries {
+        match &result {
+            Err((_, e)) if is_transient(e) => {
+                std::thread::sleep(std::time::Duration::from_millis(100 << (2 * attempt.min(4))));
+                sh.retried.fetch_add(1, Relaxed);
+                result = copy_one(sh, job);
+            }
+            _ => break,
+        }
+    }
+    match result {
+        Ok(()) => {
+            sh.bytes_done.fetch_add(job.size, Relaxed);
+        }
+        Err((op, e)) => {
+            sh.failed.fetch_add(1, Relaxed);
+            sh.error(&job.src, op, &e);
+        }
+    }
+    let files_done = sh.files_done.fetch_add(1, Relaxed) + 1;
+    if let Some(cb) = &sh.opts.progress {
+        cb(Progress {
+            files_done,
+            files_total: sh.files_total.load(Relaxed),
+            bytes_done: sh.bytes_done.load(Relaxed),
+            bytes_total: sh.bytes_total.load(Relaxed),
+        });
+    }
+}
+
+fn copy_one(sh: &Shared, job: &FileJob) -> Result<(), (&'static str, io::Error)> {
+    let mut prepared = false;
+    let facts = FileFacts {
+        size: job.size,
+        same_volume: sh.same_volume,
+        clone_known_unsupported: sh.clone_unsupported.load(Relaxed),
+        src_medium: sh.src_medium,
+        dst_medium: sh.dst_medium,
+    };
+    let mut strategy = sh.opts.force_strategy.unwrap_or_else(|| choose_strategy(&facts, &sh.cfg));
+    let mut times_done = false;
+    let mut inline_pair: Option<(blake3::Hash, blake3::Hash)> = None;
+    let (digest, handle) = loop {
+        let attempt = match strategy {
+            Strategy::Clone => prim::clone_file(&job.src, &job.dst).map(|()| (None, None)),
+            Strategy::OsCopy => {
+                // Unbuffered only between local disks: over SMB it is reported to hurt.
+                let local = sh.src_medium != medium::Medium::Network && sh.dst_medium != medium::Medium::Network;
+                let unbuffered = local && job.size >= sh.opts.unbuffered_threshold;
+                prim::os_copy(&job.src, &job.dst, unbuffered, win_times(sh, job), sh.opts.verify, sh.opts.copyfile2, sh.opts.win_copy_flags).map(|out| {
+                    times_done = out.times_done;
+                    inline_pair = out.hashes;
+                    (None, None)
+                })
+            }
+            Strategy::Buffered => prim::buffered_copy(&job.src, &job.dst, job.size, sh.opts.verify, sh.opts.win_src_flags).map(|(pair, f)| {
+                // Both digests came back from open handles: no reopen needed to verify.
+                if let Some((Digest::Whole(a), b)) = pair {
+                    inline_pair = Some((a, b));
+                }
+                (None, Some(f))
+            }),
+            Strategy::Chunked => prim::chunked_copy(&job.src, &job.dst, job.size, sh.opts.chunk_size, sh.opts.verify)
+                .map(|(d, f)| (d, Some(f))),
+        };
+        match attempt {
+            Ok(d) => break d,
+            Err(e) => {
+                // An existing read-only destination (earlier run): clear the flag once and retry.
+                // Done lazily so a fresh copy doesn't pay an extra lookup per file.
+                if !prepared && e.kind() == io::ErrorKind::PermissionDenied && job.dst.exists() {
+                    prepared = true;
+                    prim::prepare_dst(&job.dst).map_err(|e| ("prepare", e))?;
+                    continue;
+                }
+                if strategy == Strategy::Clone {
+                    sh.clone_unsupported.store(true, Relaxed);
+                }
+                match fallback(strategy, &facts, &sh.cfg) {
+                    Some(next) => strategy = next,
+                    None => return Err(("copy", e)),
+                }
+            }
+        }
+    };
+    sh.counts[strategy as usize].fetch_add(1, Relaxed);
+
+    if sh.opts.verify {
+        match inline_pair {
+            // Hashed through the OS copy's own handles: no reopen needed.
+            Some((a, b)) => {
+                sh.counts[COUNT_VERIFY_INLINE].fetch_add(1, Relaxed);
+                sh.verified.fetch_add(1, Relaxed);
+                if a != b {
+                    sh.mismatches.fetch_add(1, Relaxed);
+                    return Err(("verify", io::Error::new(io::ErrorKind::InvalidData, "BLAKE3 mismatch after copy")));
+                }
+            }
+            None => {
+                if digest.is_none() {
+                    sh.counts[COUNT_VERIFY_REOPEN].fetch_add(1, Relaxed);
+                }
+                verify(sh, job, digest).map_err(|e| ("verify", e))?
+            }
+        }
+    }
+
+    let applied = match &handle {
+        // We wrote the file ourselves: set metadata on the open handle, no reopen.
+        Some(f) => meta::apply_handle(f, &job.meta, sh.opts.preserve_times, sh.opts.preserve_permissions),
+        // The OS copy already carries attributes/permissions over; don't pay for setting them again.
+        None => meta::apply(
+            &job.dst,
+            &job.meta,
+            sh.opts.preserve_times && !times_done,
+            sh.opts.preserve_permissions && strategy != Strategy::OsCopy,
+        ),
+    };
+    if let Some(f) = handle {
+        sh.close(f);
+    }
+    if let Err(e) = applied {
+        sh.drop_count("file_metadata_not_applied");
+        sh.error(&job.dst, "metadata", &e);
+    }
+    #[cfg(unix)]
+    if sh.opts.preserve_owner && meta::apply_owner(&job.dst, &job.meta).is_err() {
+        sh.drop_count("owner_not_preserved");
+    }
+    Ok(())
+}
+
+/// Windows: (creation, last access) FILETIMEs for CopyFileExW to stamp during the copy.
+fn win_times(sh: &Shared, job: &FileJob) -> Option<(u64, u64)> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        sh.opts.preserve_times.then(|| (job.meta.creation_time(), job.meta.last_access_time()))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (sh, job);
+        None
+    }
+}
+
+fn verify(sh: &Shared, job: &FileJob, digest: Option<Digest>) -> io::Result<()> {
+    let chunk = sh.opts.chunk_size;
+    let (expected, shape) = match digest {
+        // Hashed during the copy: only the destination needs reading.
+        Some(d) => (d.clone(), d),
+        // Clone / OS copy never showed us the bytes: hash the source too.
+        None => {
+            let shape = if job.size >= sh.opts.chunk_threshold {
+                Digest::Chunks(Vec::new())
+            } else {
+                Digest::Whole(blake3::hash(b""))
+            };
+            (prim::hash_like(&job.src, job.size, chunk, &shape)?, shape)
+        }
+    };
+    let actual = prim::hash_like(&job.dst, job.size, chunk, &shape)?;
+    sh.verified.fetch_add(1, Relaxed);
+    if actual != expected {
+        sh.mismatches.fetch_add(1, Relaxed);
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "BLAKE3 mismatch after copy"));
+    }
+    Ok(())
+}
+
+fn make_symlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
+    let mut made = 0;
+    for (src, dst) in links {
+        let result = fs::read_link(src).and_then(|target| {
+            if fs::symlink_metadata(dst).is_ok() {
+                let _ = fs::remove_file(dst).or_else(|_| fs::remove_dir(dst));
+            }
+            #[cfg(unix)]
+            {
+                std::os::unix::fs::symlink(&target, dst)
+            }
+            #[cfg(windows)]
+            {
+                let resolved = src.parent().map_or(target.clone(), |p| p.join(&target));
+                if resolved.is_dir() {
+                    std::os::windows::fs::symlink_dir(&target, dst)
+                } else {
+                    std::os::windows::fs::symlink_file(&target, dst)
+                }
+            }
+        });
+        match result {
+            Ok(()) => made += 1,
+            Err(e) => {
+                sh.drop_count("symlinks_not_created");
+                sh.error(src, "symlink", &e);
+            }
+        }
+    }
+    made
+}
+
+fn make_hardlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
+    let mut made = 0;
+    for (first_dst, dst) in links {
+        let _ = fs::remove_file(dst);
+        match fs::hard_link(first_dst, dst) {
+            Ok(()) => made += 1,
+            Err(e) => {
+                sh.drop_count("hardlinks_not_recreated");
+                sh.error(dst, "hardlink", &e);
+            }
+        }
+    }
+    made
+}
+
+#[derive(Default)]
+struct Scan {
+    dirs: Vec<(PathBuf, fs::Metadata)>,
+    files: Vec<FileJob>,
+    /// (source link, destination path)
+    symlinks: Vec<(PathBuf, PathBuf)>,
+    /// (destination of the first copy, destination of the extra link)
+    hardlinks: Vec<(PathBuf, PathBuf)>,
+    errors: Vec<(PathBuf, io::Error)>,
+    dropped: BTreeMap<String, u64>,
+}
+
+/// Walk `src`. Files go to `sink`, or into `scan.files` when the sink is the no-op used by
+/// the two-pass mode. With `mkdir` set, folders are created as they are met (streaming mode).
+fn scan_tree(src: &Path, dst: &Path, scan: &mut Scan, sink: &mut dyn FnMut(FileJob), mut mkdir: Option<&mut u64>) {
+    let streaming = mkdir.is_some();
+    #[cfg(unix)]
+    let mut seen_inodes: std::collections::HashMap<(u64, u64), PathBuf> = Default::default();
+
+    for entry in walkdir::WalkDir::new(src).min_depth(1).follow_links(false) {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(e) => {
+                let p = e.path().map_or(src.to_path_buf(), Path::to_path_buf);
+                scan.errors.push((p, e.into()));
+                continue;
+            }
+        };
+        let rel = entry.path().strip_prefix(src).expect("walkdir stays under root");
+        let target = dst.join(rel);
+        let ft = entry.file_type();
+        if ft.is_symlink() {
+            scan.symlinks.push((entry.path().to_path_buf(), target));
+            continue;
+        }
+        let meta = match entry.metadata() {
+            Ok(m) => m,
+            Err(e) => {
+                scan.errors.push((entry.path().to_path_buf(), e.into()));
+                continue;
+            }
+        };
+        if ft.is_dir() {
+            if let Some(n) = mkdir.as_deref_mut() {
+                match fs::create_dir(&target) {
+                    Ok(()) => *n += 1,
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                    Err(e) => scan.errors.push((target.clone(), e)),
+                }
+            }
+            scan.dirs.push((target, meta));
+        } else if ft.is_file() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if meta.nlink() > 1 {
+                    let key = (meta.dev(), meta.ino());
+                    if let Some(first) = seen_inodes.get(&key) {
+                        scan.hardlinks.push((first.clone(), target));
+                        continue;
+                    }
+                    seen_inodes.insert(key, target.clone());
+                }
+            }
+            let job = FileJob { src: entry.path().to_path_buf(), dst: target, size: meta.len(), meta };
+            if streaming {
+                sink(job);
+            } else {
+                scan.files.push(job);
+            }
+        } else {
+            *scan.dropped.entry("special_files_skipped".into()).or_default() += 1;
+        }
+    }
+}
+
+#[cfg(unix)]
+fn same_volume(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (fs::metadata(a), fs::metadata(b)) {
+        (Ok(x), Ok(y)) => x.dev() == y.dev(),
+        _ => false,
+    }
+}
+
+#[cfg(windows)]
+fn same_volume(a: &Path, b: &Path) -> bool {
+    fn root(p: &Path) -> Option<String> {
+        let c = fs::canonicalize(p).ok()?;
+        match c.components().next()? {
+            std::path::Component::Prefix(pc) => Some(format!("{:?}", pc.kind()).to_lowercase()),
+            _ => None,
+        }
+    }
+    let ra = root(a);
+    ra.is_some() && ra == root(b)
+}

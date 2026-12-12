@@ -1,0 +1,6 @@
+/target/
+# Local benchmark state: raw databases, logs and binary snapshots hold machine-specific paths.
+/bench/bin/
+/bench/*.db
+/bench/*.log
+/bench/results-*.md

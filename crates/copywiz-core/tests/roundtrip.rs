@@ -1,0 +1,150 @@
+//! End-to-end: copy a tree with every strategy and check bytes + timestamps survive.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+use copywiz_core::{copy, Options};
+
+fn tmp(name: &str) -> PathBuf {
+    let p = std::env::temp_dir().join(format!("copywiz-test-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&p);
+    p
+}
+
+fn make_tree(root: &Path) {
+    fs::create_dir_all(root.join("a/b/c")).unwrap();
+    fs::create_dir_all(root.join("empty")).unwrap();
+    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+    let mut bytes = |n: usize| {
+        (0..n)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                seed as u8
+            })
+            .collect::<Vec<u8>>()
+    };
+    fs::write(root.join("zero.bin"), b"").unwrap();
+    fs::write(root.join("a/small.txt"), bytes(3000)).unwrap();
+    fs::write(root.join("a/b/medium.bin"), bytes(700_000)).unwrap();
+    // Bigger than the test chunk threshold (1 MiB) and not a multiple of the chunk size.
+    fs::write(root.join("a/b/c/big.bin"), bytes(5 * 1024 * 1024 + 12_345)).unwrap();
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000);
+    for f in ["a/small.txt", "a/b/c/big.bin"] {
+        let file = fs::File::options().write(true).open(root.join(f)).unwrap();
+        #[allow(unused_mut)]
+        let mut t = fs::FileTimes::new().set_modified(old);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::FileTimesExt;
+            t = t.set_created(old - Duration::from_secs(86_400));
+        }
+        file.set_times(t).unwrap();
+    }
+    let ro = root.join("a/b/medium.bin");
+    let mut p = fs::metadata(&ro).unwrap().permissions();
+    p.set_readonly(true);
+    fs::set_permissions(&ro, p).unwrap();
+}
+
+fn cleanup(p: &Path) {
+    for e in walkdir::WalkDir::new(p).into_iter().flatten() {
+        let mut perm = match fs::metadata(e.path()) { Ok(m) => m.permissions(), Err(_) => continue };
+        #[allow(clippy::permissions_set_readonly_false)]
+        perm.set_readonly(false);
+        let _ = fs::set_permissions(e.path(), perm);
+    }
+    let _ = fs::remove_dir_all(p);
+}
+
+fn assert_same(src: &Path, dst: &Path) {
+    for e in walkdir::WalkDir::new(src).min_depth(1) {
+        let e = e.unwrap();
+        let rel = e.path().strip_prefix(src).unwrap();
+        let other = dst.join(rel);
+        let (a, b) = (fs::metadata(e.path()).unwrap(), fs::metadata(&other).unwrap());
+        assert_eq!(a.is_dir(), b.is_dir(), "{rel:?}");
+        if a.is_file() {
+            assert_eq!(fs::read(e.path()).unwrap(), fs::read(&other).unwrap(), "content {rel:?}");
+            assert_eq!(a.modified().unwrap(), b.modified().unwrap(), "mtime {rel:?}");
+            assert_eq!(a.permissions().readonly(), b.permissions().readonly(), "read-only {rel:?}");
+            if cfg!(windows) {
+                assert_eq!(a.created().unwrap(), b.created().unwrap(), "creation time {rel:?}");
+            }
+        }
+    }
+}
+
+fn run(name: &str, opts: Options) {
+    let (src, dst) = (tmp(&format!("{name}-src")), tmp(&format!("{name}-dst")));
+    make_tree(&src);
+    let s = copy(&src, &dst, &opts).unwrap();
+    assert!(s.ok(), "{s:#?}");
+    assert_eq!(s.files_copied, 4);
+    assert_same(&src, &dst);
+    // Second run over an existing destination must also work.
+    let s2 = copy(&src, &dst, &opts).unwrap();
+    assert!(s2.ok(), "{s2:#?}");
+    cleanup(&src);
+    cleanup(&dst);
+}
+
+fn small_chunks() -> Options {
+    Options { chunk_threshold: 1 << 20, chunk_size: 1 << 20, ..Options::default() }
+}
+
+#[test]
+fn default_strategies() {
+    run("default", small_chunks());
+}
+
+#[test]
+fn verified_inline_hashing() {
+    let s = Options { verify: true, ..small_chunks() };
+    run("verify", s);
+}
+
+#[test]
+fn verified_without_inline_hashing() {
+    // Huge threshold + no clone => os_copy path, verification must hash both sides.
+    run("verify-os", Options { verify: true, allow_clone: false, chunk_threshold: u64::MAX, ..Options::default() });
+}
+
+#[test]
+fn deferred_close_buffered() {
+    run("deferred", Options { force_strategy: Some(copywiz_core::plan::Strategy::Buffered), deferred_close: 4, ..small_chunks() });
+}
+
+#[test]
+fn pipelined_scan() {
+    run("pipeline", Options { pipeline: true, ..small_chunks() });
+}
+
+#[test]
+fn pipelined_verify() {
+    run("pipeline-verify", Options { pipeline: true, verify: true, ..small_chunks() });
+}
+
+#[test]
+fn copyfile2_api() {
+    run("cf2", Options { copyfile2: true, ..small_chunks() });
+    run("cf2-verify", Options { copyfile2: true, verify: true, allow_clone: false, chunk_threshold: u64::MAX, ..Options::default() });
+}
+
+#[test]
+fn shared_queue() {
+    run("queue", Options { queue: true, threads: 3, ..small_chunks() });
+}
+
+#[test]
+fn single_file_into_directory() {
+    let (src, dst) = (tmp("single-src"), tmp("single-dst"));
+    make_tree(&src);
+    fs::create_dir_all(&dst).unwrap();
+    let s = copy(&src.join("a/small.txt"), &dst, &Options::default()).unwrap();
+    assert!(s.ok());
+    assert_eq!(fs::read(src.join("a/small.txt")).unwrap(), fs::read(dst.join("small.txt")).unwrap());
+    cleanup(&src);
+    cleanup(&dst);
+}

@@ -1,0 +1,70 @@
+# What we have measured (living log)
+
+(The project was called *zipline* with the command `zl` until 2026-12-12; benchmark labels and saved binaries such as `bench/bin/zl-v02*.exe` keep the old name.)
+
+Machine: Ryzen 5 3600 (6 cores / 12 threads), 32 GB RAM, Windows 11, Defender real-time ON, no admin.
+Disks:
+- C: Kingston A2000 NVMe
+- D:/F: WD SN570 NVMe
+- E:/H: Seagate ST2000DM008 HDD (spanned/dynamic volume)
+- N: NAS over SMB, 1 GbE
+
+Datasets:
+- `node`: real pnpm project, 18,573 files, 2,363 folders, 0.45 GB, links excluded.
+- `movie`: one 3.65 GB x264 file.
+
+Databases:
+- `bench/results.db`: the main campaign (4 routes, solo + 5 rounds).
+- `bench/dev.db`: development experiments (F: → F:, SSD).
+
+Each claim below names its experiment.
+
+## Small files on Windows
+
+| Finding | Evidence | Status |
+|---|---|---|
+| **Pre-sizing the destination is decisive on NTFS.** CopyFileExW with COPY_FILE_DISABLE_PRE_ALLOCATION: 17.3–18.8 s instead of 3.1–3.5 s. Our own write loop without pre-sizing took 20–35 s; with `set_len(size)` first it takes **2.90–3.06 s**, slightly faster than CopyFileExW | manual sweeps, warm, 3 runs each | measured |
+| The earlier explanation, "Defender caps our own writes", was **wrong**. It was missing pre-allocation | as above | superseded |
+| **Reopening a just-written file is very slow** with Defender: verify by reopening took 23 s vs 3.2–3.6 s when hashing through open handles (CopyFileExW progress-callback handles, or our own read+write handle) | manual, warm | measured |
+| **Closing handles on background threads makes things 6× slower** (17.5–18.2 s vs 2.9–3.0 s), the opposite of rustup's result | manual, warm | measured; cause unknown |
+| Thread count (no reopen per file, v0.2e+): 4: 3.8 s, **8: 3.5 s, 16: 3.5 s**, 32: 13.7 s (collapse). With a reopen per file (dev-2) it collapsed already at 8 (9.0 s) | dev-5, dev-6 (cold, medians of 3) | measured |
+| The 32-thread collapse is **not** caused by the copy API (CopyFile2 the same), how work is handed out (a shared in-order queue the same), or the reopen | dev-6, manual queue test | measured; cause unknown |
+| COPY_FILE_DONT_REQUEST_DEST_WRITE_DAC and COPY_FILE_SKIP_ALTERNATE_STREAMS: no measurable gain | manual sweep | measured |
+| Folder creation in parallel by depth level: mkdir phase 0.13–0.19 s → 0.07–0.09 s | manual, phase timer | measured |
+| robocopy uses CopyFile2, NtQueryDirectoryFile, NtOpenFile/NtSetInformationFile and a Windows thread pool (its import table) | byte scan of Robocopy.exe | verified |
+| Best so far vs robocopy, 18,573 files: warm, CopyWiz 2.90–3.23 s vs robocopy 2.82–2.99 s; cold, CopyWiz 3.42–3.55 s vs robocopy 2.89 s | dev-7, manual | measured |
+| Folder-by-folder order is slightly faster than biggest-first at 4 threads (4.22 vs 4.48 s) | dev-2 | small effect |
+| CopyFileExW keeps the modification time but sets the creation and access times to "now". Stamping them through the destination handle in its progress callback keeps all three without reopening the file | manual check + roundtrip test | verified |
+| xcopy silently skips files with long paths: 961 of 18,573 missing, exit code 0 | campaign SSD→HDD solo | measured |
+
+## Big files on Windows
+
+| Finding | Evidence | Status |
+|---|---|---|
+| Parallel 16 MiB chunks are slower than one stream on every route measured: SSD→same SSD 3.4–3.7 s vs 1.98 s; SSD→HDD 88–128 s vs 18–30 s | dev-1, smoke test, campaign solo | measured |
+| CopyFileExW with COPY_FILE_NO_BUFFERING: about the same speed (2.24 s), and the data is already on disk at exit (flush 0.01 s vs 0.75 s) | dev-1 | measured, SSD only |
+| On the HDD, xcopy (15.5 s) and robocopy single (17.9 s) set the bar for one 3.65 GB file | campaign solo (single runs) | noisy |
+
+## Size
+
+| Build | zl.exe |
+|---|---|
+| v0.1 (clap, serde, panic=unwind, opt 3) | 972 KB |
+| no clap | 618 KB |
+| + panic=abort (dist profile) | 576 KB |
+| + opt-level s except blake3 (dist-small) | 511 KB |
+| + no serde (hand JSON) | 506 KB |
+| v0.2 (+ disk detection, CopyFileExW callback, pipeline) | ~535 KB |
+
+## Not yet measured
+
+- HDD and NAS behaviour of v0.2. Those disks are busy with the baseline campaign.
+- Linux and macOS speed. The code compiles for both, and `.github/workflows/ci.yml` runs it on real runners.
+
+## Windows Defender: the copying program's identity matters
+
+| Finding | Evidence | Status |
+|---|---|---|
+| Defender (MsMpEng) CPU spent on copying the 18,573-file tree, summed over the copy + 40 s: **robocopy 6.7–6.9 core-s**, **python.exe (PSF-signed) 13.7**, **zl.exe (unsigned, new) 21.0–21.5**, the same for its CopyFileExW and its own write loop | `bench/defender_probe.ps1`, warm, 20 s settle before each run | measured |
+| With Defender given time to finish the previous run, CopyWiz's own loop matches robocopy (2.91–2.99 s vs 2.77–2.87 s). Back to back, it takes 13–15 s because Defender is still working through the earlier output | defender_probe, dev-9 order analysis | measured |
+| Implication: on Windows, much of the small-file gap to robocopy is the antivirus's trust in the binary, not the copy engine. The legitimate remedies are code-signing release builds and building their reputation, or the user's own Defender settings (Dev Drive performance mode). Evading the scanner is not an option | inference | hypothesis (signing not tested) |

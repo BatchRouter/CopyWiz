@@ -1,0 +1,21 @@
+[package]
+name = "copywiz-cli"
+description = "copywiz (cwz): fast, honest file copy from the terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+# The Wiz family convention: long name + 3-letter shortcut (spacewiz/swz, findwiz/fwz, copywiz/cwz).
+[[bin]]
+name = "copywiz"
+path = "src/main.rs"
+
+[[bin]]
+name = "cwz"
+path = "src/bin/cwz.rs"
+
+[dependencies]
+copywiz-core = { path = "../copywiz-core" }

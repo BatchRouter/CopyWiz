@@ -1,0 +1,34 @@
+[package]
+name = "copywiz-core"
+description = "Cross-platform fast copy engine: strategy ladder (clone -> OS copy -> parallel chunked), one-pass BLAKE3 verification, honest fidelity report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rayon.workspace = true
+walkdir.workspace = true
+blake3.workspace = true
+reflink-copy.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Ioctl",
+    "Win32_System_IO",
+] }
+
+[features]
+# Pure-Rust BLAKE3 (no C/asm). For cross-checks and targets without a C compiler; somewhat slower.
+pure-blake3 = ["blake3/pure"]
+
+[dev-dependencies]
+walkdir.workspace = true
