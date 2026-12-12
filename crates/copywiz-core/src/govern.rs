@@ -49,6 +49,67 @@ impl Gate {
 /// One controller decision, for the summary: seconds since start, limit, measured rate.
 pub type Step = (f64, usize, f64);
 
+/// The decision logic, separate from clocks and threads so it can be tested exactly.
+///
+/// After slow start it alternates: exploit (run at the best limit, which also re-measures it),
+/// then probe one step up or down, then back to the best, then probe the other way. A probe
+/// that beats the best becomes the new best and the climb continues in that direction. If a
+/// re-measurement at the best collapses (the machine got busier), the limit is halved.
+pub struct Climber {
+    max: usize,
+    best_rate: f64,
+    best_limit: usize,
+    slow_start: bool,
+    probe_up: bool,
+}
+
+impl Climber {
+    pub fn new(start: usize, max: usize) -> Self {
+        Climber { max, best_rate: 0.0, best_limit: start.max(1), slow_start: true, probe_up: true }
+    }
+
+    fn step(&self, from: usize) -> usize {
+        let step = (from / 6).max(1);
+        if self.probe_up { (from + step).min(self.max) } else { from.saturating_sub(step).max(1) }
+    }
+
+    /// Given the limit that was in force and the rate it achieved, the next limit to try.
+    pub fn next(&mut self, limit: usize, rate: f64) -> usize {
+        if self.slow_start {
+            if rate > self.best_rate * 1.10 {
+                self.best_rate = rate;
+                self.best_limit = limit;
+                if limit * 2 <= self.max {
+                    return limit * 2;
+                }
+            }
+            // Doubling stopped helping (or hit the cap): settle on the best, then fine-tune.
+            self.slow_start = false;
+            return self.best_limit;
+        }
+        if limit == self.best_limit {
+            // Exploit window = a fresh measurement of the best.
+            if self.best_rate > 0.0 && rate < self.best_rate * 0.6 {
+                // The same setting got much slower: something else is busy. Back off and
+                // forget the old rate, so the new optimum can be found.
+                self.best_limit = (limit / 2).max(1);
+                self.best_rate = 0.0;
+                return self.best_limit;
+            }
+            self.best_rate = rate;
+            return self.step(limit);
+        }
+        // A probe window.
+        if rate > self.best_rate * 1.03 {
+            self.best_rate = rate;
+            self.best_limit = limit;
+            return self.step(limit); // it paid off: keep climbing the same way
+        }
+        self.probe_up = !self.probe_up;
+        self.best_limit
+    }
+}
+
 /// Runs until `done` is set. `progress()` returns completed work units (monotonic);
 /// `completed()` the number of finished files (to size measurement windows).
 pub fn control(
@@ -60,12 +121,7 @@ pub fn control(
 ) -> Vec<Step> {
     let start = Instant::now();
     let mut trace: Vec<Step> = Vec::new();
-    let mut best_rate = 0.0f64;
-    let mut best_limit = gate.limit();
-    let mut slow_start = true;
-    let mut probe_up = true;
-    let mut weak = 0;
-
+    let mut climber = Climber::new(gate.limit(), max);
     while !done.load(Relaxed) {
         // A window lasts at least 300 ms and covers a couple of files per worker, so a slow
         // network share still gets a meaningful sample (capped at 10 s).
@@ -84,49 +140,7 @@ pub fn control(
         if trace.len() < 256 {
             trace.push((start.elapsed().as_secs_f64(), limit, rate));
         }
-
-        if rate > best_rate * if slow_start { 1.10 } else { 1.03 } {
-            best_rate = rate;
-            best_limit = limit;
-            weak = 0;
-            if slow_start {
-                gate.set((limit * 2).min(max));
-                if limit * 2 > max {
-                    slow_start = false;
-                }
-                continue;
-            }
-            // A step paid off: keep going the same way.
-            let step = (limit / 4).max(1);
-            gate.set(if probe_up { (limit + step).min(max) } else { limit.saturating_sub(step).max(1) });
-            continue;
-        }
-
-        if slow_start {
-            // Doubling stopped helping: settle on the best and start fine-tuning.
-            slow_start = false;
-            gate.set(best_limit);
-            continue;
-        }
-
-        if rate < best_rate * 0.6 {
-            // Far below the best: something else is competing. Back off, and let the best decay
-            // so the controller can rediscover the new optimum.
-            weak += 1;
-            if weak >= 2 {
-                gate.set((limit / 2).max(1));
-                best_rate *= 0.7;
-                weak = 0;
-                continue;
-            }
-        }
-
-        // No gain: go back to the best and probe the other direction next time.
-        probe_up = !probe_up;
-        let step = (best_limit / 4).max(1);
-        gate.set(if probe_up { (best_limit + step).min(max) } else { best_limit.saturating_sub(step).max(1) });
-        // Remember the best's rate may drift; decay it a little so stale peaks don't freeze us.
-        best_rate *= 0.98;
+        gate.set(climber.next(limit, rate));
     }
     trace
 }
@@ -134,32 +148,88 @@ pub fn control(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicU64;
-    use std::sync::Arc;
 
-    /// A fake workload whose throughput peaks at 8 workers: the controller should end near it.
+    /// Throughput rises to a peak at 8 workers and collapses beyond, like the measured knee.
+    fn knee(n: usize) -> f64 {
+        let n = n as f64;
+        if n <= 8.0 { n * 100.0 } else { (800.0 - (n - 8.0) * 60.0).max(10.0) }
+    }
+
+    fn run(start: usize, max: usize, rate: impl Fn(usize) -> f64, steps: usize) -> Vec<usize> {
+        let mut c = Climber::new(start, max);
+        let mut limit = start;
+        let mut seen = vec![limit];
+        for _ in 0..steps {
+            limit = c.next(limit, rate(limit));
+            seen.push(limit);
+        }
+        seen
+    }
+
     #[test]
-    fn finds_the_knee() {
-        let gate = Arc::new(Gate::new(2));
-        let done = Arc::new(AtomicBool::new(false));
-        let work = Arc::new(AtomicU64::new(0));
-        let (g, d, w) = (gate.clone(), done.clone(), work.clone());
-        let sim = std::thread::spawn(move || {
-            let t0 = Instant::now();
-            while t0.elapsed() < Duration::from_secs(6) {
-                let n = g.limit() as f64;
-                // Throughput rises to 8 and collapses beyond it, like the measured knee.
-                let rate = if n <= 8.0 { n * 100.0 } else { 800.0 - (n - 8.0) * 60.0 };
-                w.fetch_add((rate.max(10.0) / 20.0) as u64, Relaxed);
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            d.store(true, Relaxed);
-        });
-        let w2 = work.clone();
-        let w3 = work.clone();
-        let trace = control(&gate, 32, &done, move || w2.load(Relaxed) as f64, move || w3.load(Relaxed));
-        sim.join().unwrap();
-        let end = gate.limit();
-        assert!((5..=12).contains(&end), "ended at {end}, trace {trace:?}");
+    fn finds_the_knee_from_below() {
+        let seen = run(2, 32, knee, 30);
+        let tail = &seen[seen.len() - 10..];
+        // It keeps probing one step either side, but half its windows are spent at the best.
+        assert!(tail.iter().all(|&n| (6..=10).contains(&n)), "{seen:?}");
+        assert!(tail.iter().filter(|&&n| n == 8).count() >= 5, "{seen:?}");
+    }
+
+    #[test]
+    fn finds_the_knee_from_above() {
+        let seen = run(24, 32, knee, 40);
+        let tail = &seen[seen.len() - 10..];
+        assert!(tail.iter().all(|&n| (6..=10).contains(&n)), "{seen:?}");
+        assert!(tail.iter().filter(|&&n| n == 8).count() >= 5, "{seen:?}");
+    }
+
+    /// A flat curve (e.g. bandwidth-bound) must not wander off to extremes.
+    #[test]
+    fn stays_put_on_a_plateau() {
+        let seen = run(8, 64, |n| if n < 4 { n as f64 * 200.0 } else { 800.0 }, 40);
+        assert!(seen.iter().all(|&n| n <= 24), "{seen:?}");
+    }
+
+    #[test]
+    fn backs_off_when_the_world_gets_slower() {
+        let mut c = Climber::new(8, 32);
+        let mut limit = 8;
+        for _ in 0..20 {
+            limit = c.next(limit, knee(limit));
+        }
+        // Something else starts competing: everything is 3x slower now.
+        let before = limit;
+        for _ in 0..4 {
+            limit = c.next(limit, knee(limit) / 3.0);
+        }
+        assert!(limit < before, "{before} -> {limit}");
+    }
+
+    #[test]
+    fn gate_never_admits_more_than_the_limit() {
+        use std::sync::atomic::AtomicUsize;
+        use std::sync::Arc;
+        let gate = Arc::new(Gate::new(3));
+        let inside = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let hs: Vec<_> = (0..12)
+            .map(|_| {
+                let (g, i, p) = (gate.clone(), inside.clone(), peak.clone());
+                std::thread::spawn(move || {
+                    for _ in 0..50 {
+                        g.acquire();
+                        let now = i.fetch_add(1, Relaxed) + 1;
+                        p.fetch_max(now, Relaxed);
+                        std::thread::yield_now();
+                        i.fetch_sub(1, Relaxed);
+                        g.release();
+                    }
+                })
+            })
+            .collect();
+        for h in hs {
+            h.join().unwrap();
+        }
+        assert!(peak.load(Relaxed) <= 3);
     }
 }
