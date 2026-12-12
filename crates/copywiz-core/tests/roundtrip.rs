@@ -133,6 +133,11 @@ fn copyfile2_api() {
 }
 
 #[test]
+fn disk_order() {
+    run("disk-order", Options { order: copywiz_core::Order::Disk, ..small_chunks() });
+}
+
+#[test]
 fn shared_queue() {
     run("queue", Options { queue: true, threads: 3, ..small_chunks() });
 }
