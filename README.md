@@ -16,6 +16,12 @@
 irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
 ```
 
+If you already use [Scoop](https://scoop.sh/), install the Windows x64 or arm64 release from the StartWiz catalog.
+
+```powershell
+scoop install https://raw.githubusercontent.com/BatchRouter/StartWiz/main/bucket/copywiz.json
+```
+
 **macOS 11 or later**, on Apple Silicon or Intel, from Terminal with `curl` and `sh`.
 
 ```sh

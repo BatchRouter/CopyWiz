@@ -80,7 +80,7 @@
 
     <section id="reproduce" aria-labelledby="reproduce-title">
       <h2 id="reproduce-title">Reproduce the method</h2>
-      <p>On Windows, install CopyWiz and Python 3.12 or later, then open PowerShell in a clone of the CopyWiz repository. Use a volume with at least 12 GiB free for the generated source and scratch destination. The harness requires a scratch path containing <code>copywiz-bench</code> because it recreates its destination between runs. The built-in generator makes a 20,000-file small workload and two 2 GiB files. It generates fresh content with similar workload shapes and records each source hash.</p>
+      <p>On Windows, install CopyWiz and Python 3.12 or later, then open PowerShell in a clone of the CopyWiz repository. The example uses an SSD for both source and destination and needs at least 12 GiB free. If your temporary directory is on a different drive, choose the intended drive in <code>$benchRoot</code> and label the route accordingly. The harness requires a scratch path containing <code>copywiz-bench</code> because it recreates its destination between runs. The built-in generator makes a 20,000-file small workload and two 2 GiB files. It generates fresh content with similar workload shapes and records each source hash.</p>
       <div class="terminal-panel">
         <p id="repro-label">Windows PowerShell</p>
         <pre tabindex="0" role="region" aria-labelledby="repro-label"><code>py -3 --version
