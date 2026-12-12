@@ -12,6 +12,10 @@
   <link rel="canonical" href="https://batchrouter.github.io/CopyWiz/">
   <link rel="icon" type="image/svg+xml" href="assets/copywiz.svg">
   <link rel="stylesheet" href="assets/site.css">
+  <style>
+    .download-section .terminal-panel { color: var(--text); color-scheme: dark; }
+    .terminal-panel pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  </style>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="CopyWiz">
   <meta property="og:title" content="CopyWiz – Fast File Copier for Windows, macOS &amp; Linux">
@@ -98,7 +102,7 @@
     <section class="terminal-section" id="terminal" aria-labelledby="terminal-title">
       <div class="terminal-layout shell">
         <div><h2 id="terminal-title">Two names, one wizard.</h2><p>Type <code>copywiz</code>, or <code>cwz</code> when you’re in a hurry, just like <code>swz</code> for SpaceWiz and <code>srw</code> for SearchWiz. Embed it anywhere through the Rust crate or the C library.</p><a href="https://github.com/BatchRouter/CopyWiz#readme">Read the guide</a></div>
-        <div class="terminal-panel"><p>Terminal</p><pre><code><span aria-hidden="true">$ </span>cwz copy ~/Projects /mnt/backup/Projects
+        <div class="terminal-panel"><p id="cli-example-label">Terminal</p><pre tabindex="0" role="region" aria-labelledby="cli-example-label"><code><span aria-hidden="true">$ </span>cwz copy ~/Projects /mnt/backup/Projects
 <span aria-hidden="true">$ </span>cwz copy --verify movie.mkv /Volumes/NAS/Movies
 <span aria-hidden="true">$ </span>cwz media D:\ \\nas\share
 <span aria-hidden="true">$ </span>copywiz copy --json big-folder E:\archive</code></pre></div>
@@ -108,7 +112,7 @@
     <section class="download-section" id="download" aria-labelledby="download-title">
       <div class="shell">
         <div class="download-heading"><h2 id="download-title">Download CopyWiz.</h2><p>Both names, <code>copywiz</code> and <code>cwz</code>, plus the C library. Free.</p></div>
-        <div class="terminal-panel" style="margin-bottom:1rem"><p>Quickest: paste one line</p><pre><code><span aria-hidden="true">PS&gt; </span>irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
+        <div class="terminal-panel" style="margin-bottom:1rem"><p id="install-command-label">Quickest: paste one line</p><pre tabindex="0" role="region" aria-labelledby="install-command-label"><code><span aria-hidden="true">PS&gt; </span>irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
 <span aria-hidden="true">$ </span>curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh</code></pre></div>
         <div class="download-grid">
           <article class="download-card">
