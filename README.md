@@ -76,9 +76,12 @@ Measured on Windows 11 (Ryzen 5 3600, NVMe SSD, SATA HDD, Defender on), cold cac
 | --- | --- | --- | --- | --- |
 | One 3.65 GB movie, SSD → SSD | **1.93 s** | 1.94 s | 1.96 s | 2.14 s |
 | 18,573-file node project, SSD → SSD | 3.55 s | **2.89 s** | 8.72 s | 9.54 s ⚠️ skipped 961 files |
-| Same project, SSD → hard disk *(first round)* | **26.8 s** | 41.6 s | 71.8 s | 55.1 s ⚠️ skipped files |
+| Same project, SSD → hard disk | **28.4 s** | 42.2 s | 65.0 s | 61.3 s ⚠️ skipped 961 files |
 
 Honest notes:
+
+- On the hard disk every tool returns before the disk has finished writing its cache. Counting that flush too, CopyWiz takes 63 s and robocopy /MT:8 79 s: still ahead, by less.
+- One big movie onto the hard disk is not in the table: the same tool took anywhere from 16 s to 235 s between rounds, so the numbers say more about the disk than the tools.
 
 - robocopy still wins on small files on an SSD. Most of the gap is Windows Defender: it spends about 3× more CPU checking files written by a brand-new unsigned program than by Microsoft's own tool. Code-signing and more tuning are next.
 - robocopy and xcopy only exist on Windows. CopyWiz runs the same everywhere; Linux and macOS speed runs are still to come.

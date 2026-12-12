@@ -23,13 +23,13 @@
       ],
     },
     hdd: {
-      note: "The same 18,573 files, SSD → spinning hard disk. Preliminary: first round of three.",
+      note: "The same 18,573 files, SSD → spinning hard disk. Time until the tool finishes; the disk still writes out its cache afterwards for every tool (counting that too: CopyWiz 63 s, robocopy /MT:8 79 s).",
       lanes: [
-        ["CopyWiz", 26.82, true],
-        ["robocopy /MT:8", 41.60],
+        ["CopyWiz", 28.44, true],
+        ["robocopy /MT:8", 42.19],
         ["robocopy /MT:32", 43.56],
-        ["xcopy", 55.14, false, "skipped files"],
-        ["robocopy (1 thread)", 71.79],
+        ["xcopy", 61.27, false, "skipped 961 files"],
+        ["robocopy (1 thread)", 64.95],
       ],
     },
   };

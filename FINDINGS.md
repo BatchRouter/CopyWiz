@@ -36,6 +36,8 @@ Each claim below names its experiment.
 | Folder-by-folder order is slightly faster than biggest-first at 4 threads (4.22 vs 4.48 s) | dev-2 | small effect |
 | CopyFileExW keeps the modification time but sets the creation and access times to "now". Stamping them through the destination handle in its progress callback keeps all three without reopening the file | manual check + roundtrip test | verified |
 | xcopy silently skips files with long paths: 961 of 18,573 missing, exit code 0 | campaign SSD→HDD solo | measured |
+| **18,573 files SSD→HDD (v0.2), medians of 3, cold:** CopyWiz auto 28.4 s (26.8–30.6), -j16 32.0, -j4 49.1; robocopy /MT:8 42.2, /MT:32 43.6, single 65.0; xcopy 61.3 (skips files). Including the flush after the tool exits: CopyWiz 63.2 s vs robocopy /MT:8 78.7 s | dev-10 | measured |
+| On the HDD more threads help small files (auto and -j16 are close; -j4 is 1.7× slower). The OS can reorder many queued writes into fewer seeks | dev-10 | measured; mechanism is the usual explanation, not traced |
 
 ## Big files on Windows
 
@@ -44,6 +46,7 @@ Each claim below names its experiment.
 | Parallel 16 MiB chunks are slower than one stream on every route measured: SSD→same SSD 3.4–3.7 s vs 1.98 s; SSD→HDD 88–128 s vs 18–30 s | dev-1, smoke test, campaign solo | measured |
 | CopyFileExW with COPY_FILE_NO_BUFFERING: about the same speed (2.24 s), and the data is already on disk at exit (flush 0.01 s vs 0.75 s) | dev-1 | measured, SSD only |
 | On the HDD, xcopy (15.5 s) and robocopy single (17.9 s) set the bar for one 3.65 GB file | campaign solo (single runs) | noisy |
+| One 3.65 GB file SSD→HDD swings 16–235 s for the **same** tool between rounds (CopyWiz -j4 16.6–180 s, robocopy /MT:8 16.0–101.5 s, xcopy 25–235 s). Best runs of all tools land at 16–18 s. No ranking is possible from this data. Hypothesis (unverified): the drive (ST2000DM008, believed SMR) stalls while it rewrites its cache zone after earlier large writes | dev-10 (3 rounds, interleaved order) | measured spread; cause unknown |
 
 ## Size
 
@@ -58,7 +61,7 @@ Each claim below names its experiment.
 
 ## Not yet measured
 
-- HDD and NAS behaviour of v0.2. Those disks are busy with the baseline campaign.
+- HDD→SSD and NAS behaviour of v0.2, and a big file onto the HDD under steadier conditions.
 - Linux and macOS speed. The code compiles for both, and `.github/workflows/ci.yml` runs it on real runners.
 
 ## Windows Defender: the copying program's identity matters
