@@ -4,6 +4,7 @@ description = "Cross-platform fast copy engine: strategy ladder (clone -> OS cop
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 rust-version.workspace = true

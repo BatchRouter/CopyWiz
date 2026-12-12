@@ -6,40 +6,46 @@
 </p>
 <p align="center">
   <a href="#install"><strong>Get CopyWiz</strong></a>
-  · <a href="https://linkek.github.io/CopyWiz/">Website</a>
+  · <a href="https://batchrouter.github.io/CopyWiz/">Website</a>
   · <a href="#the-race">Benchmarks</a>
   · <a href="#embed-it">Use it from your own code</a>
+  · <a href="https://batchrouter.github.io/StartWiz/">StartWiz</a>
+  · <a href="https://batchrouter.com">By BatchRouter</a>
 </p>
 
 ## Install
 
-**Windows** (PowerShell, works with any execution policy):
+**Windows x64 and arm64** (PowerShell)
 
 ```powershell
-irm https://linkek.github.io/CopyWiz/install.ps1 | iex
+irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
 ```
 
-**macOS and Linux:**
+**macOS and Linux** (shell)
 
 ```sh
-curl -fsSL https://linkek.github.io/CopyWiz/install.sh | sh
+curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh
 ```
 
-Both check the download against [SHA256SUMS](https://github.com/Linkek/CopyWiz/releases/latest/download/SHA256SUMS) before installing, then put `copywiz` and `cwz` on your PATH (Windows: `%LOCALAPPDATA%\Programs\CopyWiz`; macOS/Linux: `~/.local/bin`).
+The [PowerShell installer](https://github.com/BatchRouter/CopyWiz/releases/latest/download/install.ps1) installs both commands and the C SDK in `%LOCALAPPDATA%\Programs\CopyWiz` and adds that folder to your user PATH. The [shell installer](https://github.com/BatchRouter/CopyWiz/releases/latest/download/install.sh) installs both commands in `~/.local/bin` and shows you how to add the directory to PATH when needed. Both verify [SHA-256 checksums](https://github.com/BatchRouter/CopyWiz/releases/latest/download/SHA256SUMS) before installing.
 
-Prefer to download by hand? Every package has both names plus the C library and header:
+The native packages and portable archives also include the C library and header.
 
-| System | Package | Portable |
+| System | Native packages | Portable archive |
 | --- | --- | --- |
-| Windows x64 | [PowerShell installer](https://github.com/Linkek/CopyWiz/releases/latest/download/install.ps1) | [ZIP](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-windows-x64.zip) |
-| macOS (Apple Silicon + Intel) | [Shell installer](https://github.com/Linkek/CopyWiz/releases/latest/download/install.sh) | [Universal](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz) · [Apple Silicon](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.tar.gz) · [Intel](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-intel.tar.gz) |
-| Linux x64 | [DEB](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.deb) · [RPM](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm) | [Tar archive](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz) |
-| Linux arm64 | [DEB](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb) | [Tar archive](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz) |
+| Windows x64 | [Setup](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64-setup.exe) | [ZIP](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64.zip) |
+| Windows arm64 | [Setup](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64-setup.exe) | [ZIP](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64.zip) |
+| macOS Universal (Apple Silicon and Intel) | [DMG](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.dmg) · [PKG](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.pkg) | [TAR.GZ](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz) |
+| macOS Apple Silicon | [DMG](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.dmg) · [PKG](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.pkg) | [TAR.GZ](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.tar.gz) |
+| macOS Intel | [DMG](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.dmg) · [PKG](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.pkg) | [TAR.GZ](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.tar.gz) |
+| Linux x64 | [DEB](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.deb) · [RPM](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm) | [TAR.GZ](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz) |
+| Linux arm64 | [DEB](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb) · [RPM](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.rpm) | [TAR.GZ](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz) |
 
-- **A downloaded `install.ps1` refuses to run?** Windows blocks unsigned scripts from the internet under the common `RemoteSigned` policy. Run it as `powershell -ExecutionPolicy Bypass -File .\install.ps1`, or `Unblock-File .\install.ps1` first, or just use the one-liner above.
-- **Pick a version:** `& ([scriptblock]::Create((irm https://linkek.github.io/CopyWiz/install.ps1))) -Version v0.2.1` on Windows, or `sh install.sh --version v0.2.1`.
-- **Other options (Windows):** `-InstallDir PATH`, `-NoPathUpdate` (or `COPYWIZ_INSTALL_DIR`, `COPYWIZ_NO_PATH_UPDATE=1` with the one-liner).
-- **Unsigned binaries:** Windows SmartScreen may ask once; macOS builds are ad-hoc signed without notarization.
+- **Windows Setup** installs for the current user, adds both commands to PATH, and registers an uninstaller.
+- **macOS Installer** places CopyWiz in `/usr/local` and may ask for an administrator password. Open the DMG and launch `CopyWiz.pkg`, or download the same PKG directly. CopyWiz requires macOS 11 or later. These packages are unsigned and the binaries are ad-hoc signed.
+- **Linux** uses DEB for Debian and Ubuntu and RPM for Fedora and related distributions. Install a downloaded package with `sudo apt install ./copywiz-linux-x64.deb` or `sudo dnf install ./copywiz-linux-x64.rpm`, selecting the matching architecture.
+- **Pick a version** with `& ([scriptblock]::Create((irm https://batchrouter.github.io/CopyWiz/install.ps1))) -Version v0.3.0` on Windows, or `sh install.sh --version v0.3.0` with a downloaded shell script.
+- **Other PowerShell options** include `-InstallDir PATH` and `-NoPathUpdate`. When using `irm | iex`, use `COPYWIZ_INSTALL_DIR` and `COPYWIZ_NO_PATH_UPDATE=1`. To run a downloaded script under the common `RemoteSigned` policy, use `Unblock-File .\install.ps1` first.
 
 Or build it yourself with [Rust](https://rustup.rs): `cargo build --profile dist-small -p copywiz-cli`.
 
@@ -125,8 +131,10 @@ Windows ACLs and owners, Unix extended attributes and hard links on Windows aren
 
 ## The Wiz family
 
+Browse all tools and installers at [StartWiz](https://batchrouter.github.io/StartWiz/).
+
 | Tool | What it does | Command |
 | --- | --- | --- |
-| [SpaceWiz](https://github.com/Linkek/SpaceWiz) | See what's filling your disk | `spacewiz-scan` · `swz` |
-| [FindWiz](https://github.com/Linkek/FindWiz) | Find any file by name, instantly | `findwiz-cli` · `fwz` |
+| [SpaceWiz](https://github.com/BatchRouter/SpaceWiz) | See what's filling your disk | `spacewiz-scan` · `swz` |
+| [SearchWiz](https://github.com/BatchRouter/SearchWiz) | Find any file by name, instantly | `searchwiz-cli` · `srw` |
 | **CopyWiz** | Copy it all, fast | `copywiz` · `cwz` |

@@ -3,11 +3,12 @@ resolver = "2"
 members = ["crates/copywiz-core", "crates/copywiz-cli", "crates/copywiz-ffi"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/Linkek/CopyWiz"
-homepage = "https://linkek.github.io/CopyWiz/"
+authors = ["BatchRouter"]
+repository = "https://github.com/BatchRouter/CopyWiz"
+homepage = "https://batchrouter.github.io/CopyWiz/"
 rust-version = "1.80"
 
 [workspace.dependencies]

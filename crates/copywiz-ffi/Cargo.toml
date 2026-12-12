@@ -4,6 +4,7 @@ description = "C ABI for copywiz-core, so any language can embed it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 rust-version.workspace = true
