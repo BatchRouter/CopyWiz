@@ -1,0 +1,19 @@
+workload,route,files,input_gb_approx,tool,profile,metric,median_seconds,rounds,source_cache,output_status,missing_files,source
+movie,SSD to SSD,1,3.65,CopyWiz,auto,process_exit,1.93,3,cold,complete,0,original README and race chart
+movie,SSD to SSD,1,3.65,robocopy,MT:8,process_exit,1.94,3,cold,complete,0,original README and race chart
+movie,SSD to SSD,1,3.65,robocopy,single,process_exit,1.96,3,cold,complete,0,original README
+movie,SSD to SSD,1,3.65,robocopy,MT:32,process_exit,2.03,3,cold,complete,0,original race chart
+movie,SSD to SSD,1,3.65,xcopy,default,process_exit,2.14,3,cold,complete,0,original README and race chart
+node,SSD to SSD,18573,0.45,robocopy,MT:8,process_exit,2.89,3,cold,complete,0,original README and FINDINGS dev-7
+node,SSD to SSD,18573,0.45,CopyWiz,auto,process_exit,3.55,3,cold,complete,0,original README and FINDINGS dev-7
+node,SSD to SSD,18573,0.45,robocopy,single,process_exit,8.72,3,cold,complete,0,original README and race chart
+node,SSD to SSD,18573,0.45,Python shutil,copytree,process_exit,9.09,3,cold,complete,0,original race chart
+node,SSD to SSD,18573,0.45,xcopy,default,process_exit,9.54,3,cold,incomplete,961,original README and race chart
+node,SSD to SSD,18573,0.45,CopyWiz v0.1,auto,process_exit,17.96,3,cold,complete,0,original race chart
+node,SSD to HDD,18573,0.45,CopyWiz,auto,process_exit,28.44,3,cold,complete,0,original race chart and FINDINGS dev-10
+node,SSD to HDD,18573,0.45,robocopy,MT:8,process_exit,42.19,3,cold,complete,0,original race chart and FINDINGS dev-10
+node,SSD to HDD,18573,0.45,robocopy,MT:32,process_exit,43.56,3,cold,complete,0,original race chart and FINDINGS dev-10
+node,SSD to HDD,18573,0.45,xcopy,default,process_exit,61.27,3,cold,incomplete,961,original race chart and FINDINGS dev-10
+node,SSD to HDD,18573,0.45,robocopy,single,process_exit,64.95,3,cold,complete,0,original race chart and FINDINGS dev-10
+node,SSD to HDD,18573,0.45,CopyWiz,auto,exit_plus_sampled_flush,63.2,3,cold,complete,0,FINDINGS dev-10
+node,SSD to HDD,18573,0.45,robocopy,MT:8,exit_plus_sampled_flush,78.7,3,cold,complete,0,FINDINGS dev-10
