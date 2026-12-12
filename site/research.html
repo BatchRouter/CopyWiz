@@ -80,11 +80,12 @@
 
     <section id="reproduce" aria-labelledby="reproduce-title">
       <h2 id="reproduce-title">Reproduce the method</h2>
-      <p>On Windows, install CopyWiz and Python 3.11 or later, then open PowerShell in a clone of the CopyWiz repository. Use a volume with at least 12 GiB free for the generated source and scratch destination. The built-in generator makes a 20,000-file small workload and two 2 GiB files. It generates fresh content with similar workload shapes and records each source hash.</p>
+      <p>On Windows, install CopyWiz and Python 3.12 or later, then open PowerShell in a clone of the CopyWiz repository. Use a volume with at least 12 GiB free for the generated source and scratch destination. The harness requires a scratch path containing <code>copywiz-bench</code> because it recreates its destination between runs. The built-in generator makes a 20,000-file small workload and two 2 GiB files. It generates fresh content with similar workload shapes and records each source hash.</p>
       <div class="terminal-panel">
         <p id="repro-label">Windows PowerShell</p>
-        <pre tabindex="0" role="region" aria-labelledby="repro-label"><code>$env:CWZ_BIN = (Get-Command cwz -CommandType Application).Source
-$benchRoot = Join-Path $PWD ("cwz-bench-" + [guid]::NewGuid().ToString("N"))
+        <pre tabindex="0" role="region" aria-labelledby="repro-label"><code>py -3 --version
+$env:CWZ_BIN = (Get-Command cwz -CommandType Application).Source
+$benchRoot = Join-Path $env:TEMP ("copywiz-bench-" + [guid]::NewGuid().ToString("N"))
 $benchData = Join-Path $benchRoot "data"
 $benchDestination = Join-Path $benchRoot "destination"
 $benchDb = Join-Path $benchRoot "results.db"
@@ -93,7 +94,7 @@ py -3 bench/bench.py gen --data $benchData --datasets small large
 py -3 bench/bench.py run --data $benchData --dst $benchDestination --datasets small large --tools 'zipline[auto]' 'robocopy[mt8]' 'robocopy[single]' 'xcopy[default]' --mode round --reps 3 --seed 1 --route ssd-ssd --campaign public --cache cold --settle 20 --db $benchDb
 py -3 bench/bench.py report --campaign public --db $benchDb --out (Join-Path $benchRoot "results.md")</code></pre>
       </div>
-      <p>The harness retains the historical <code>zipline[auto]</code> label for CopyWiz. Use the same generated input directory for repeat trials. To compare a second storage route, provide a new scratch destination on that volume and record a different <code>--route</code>. Record the CopyWiz and OS versions, source and destination storage, cache preparation, and verification results alongside the medians.</p>
+      <p>The harness retains the historical <code>zipline[auto]</code> label for CopyWiz. Use the same generated input directory for repeat trials. To compare a second storage route, provide a new <code>copywiz-bench</code> scratch destination on that volume and record a different <code>--route</code>. Record the CopyWiz and OS versions, source and destination storage, cache preparation, and verification results alongside the medians.</p>
       <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz#install">Install CopyWiz and check the version</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/bench/bench.py">Harness commands and output schema</a></p>
     </section>
   </main>
