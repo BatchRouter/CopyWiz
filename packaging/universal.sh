@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Merge the Apple Silicon and Intel archives into copywiz-macos-universal.tar.gz.
-#   bash packaging/universal.sh <dist-dir>
+# Merge the Apple Silicon and Intel archives and build a universal Installer package.
+#   bash packaging/universal.sh <version> <dist-dir>
 set -euo pipefail
-dist=$(cd "$1" && pwd)
+version=$1
+dist=$(cd "$2" && pwd)
+root=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/arm" "$work/intel" "$work/uni"
@@ -13,5 +15,6 @@ for f in copywiz cwz lib/libcopywiz.dylib lib/libcopywiz.a; do
     lipo -create "$work/arm/$f" "$work/intel/$f" -output "$work/uni/$f"
 done
 codesign --force --sign - "$work/uni/copywiz" "$work/uni/cwz" "$work/uni/lib/libcopywiz.dylib"
-lipo -info "$work/uni/copywiz"
+lipo -verify_arch arm64 x86_64 "$work/uni/copywiz"
 tar -C "$work/uni" -czf "$dist/copywiz-macos-universal.tar.gz" .
+bash "$root/macos-pkg.sh" "$version" macos-universal "$work/uni" "$dist"

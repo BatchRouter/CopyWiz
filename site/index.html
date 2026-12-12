@@ -5,23 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17130e">
   <title>CopyWiz – Fast File Copier for Windows, macOS &amp; Linux</title>
-  <meta name="claude:search" content="Landing page for CopyWiz, a small fast file copier for Windows, macOS and Linux. Visitors compare measured copy times against robocopy and xcopy in a tabbed race chart, read how it works, see terminal examples and find download links. Dark warm-brown page with amber accents, in the style of the SpaceWiz and FindWiz sites.">
+  <meta name="claude:search" content="Landing page for CopyWiz, a small fast file copier for Windows, macOS and Linux. Visitors compare measured copy times against robocopy and xcopy in a tabbed race chart, read how it works, see terminal examples and find download links. Dark warm-brown page with amber accents, in the style of the SpaceWiz and SearchWiz sites.">
   <meta name="description" content="CopyWiz is a small, free file copier for Windows, macOS, and Linux that picks the fastest way to move every file and tells you exactly what arrived.">
+  <meta name="author" content="BatchRouter">
   <meta name="robots" content="index,follow">
-  <link rel="canonical" href="https://linkek.github.io/CopyWiz/">
+  <link rel="canonical" href="https://batchrouter.github.io/CopyWiz/">
   <link rel="icon" type="image/svg+xml" href="assets/copywiz.svg">
   <link rel="stylesheet" href="assets/site.css">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="CopyWiz">
   <meta property="og:title" content="CopyWiz – Fast File Copier for Windows, macOS &amp; Linux">
   <meta property="og:description" content="Picks the fastest way to move every file. Checks every byte if you ask.">
-  <meta property="og:url" content="https://linkek.github.io/CopyWiz/">
+  <meta property="og:url" content="https://batchrouter.github.io/CopyWiz/">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "CopyWiz",
-    "url": "https://linkek.github.io/CopyWiz/",
+    "publisher": {"@type": "Organization", "name": "BatchRouter", "url": "https://batchrouter.com"},
+    "url": "https://batchrouter.github.io/CopyWiz/",
     "description": "A fast file copier and copy library for Windows, macOS, and Linux.",
     "operatingSystem": ["Windows", "macOS", "Linux"],
     "applicationCategory": "UtilitiesApplication",
@@ -38,7 +40,8 @@
         <a class="desktop-nav" href="#how-it-works">How it works</a>
         <a class="desktop-nav" href="#numbers">Benchmarks</a>
         <a class="desktop-nav" href="#terminal">CLI</a>
-        <a href="https://github.com/Linkek/CopyWiz">GitHub</a>
+        <a class="desktop-nav" href="https://batchrouter.github.io/StartWiz/">StartWiz</a>
+        <a href="https://github.com/BatchRouter/CopyWiz">GitHub</a>
         <a class="nav-download" href="#download">Download</a>
       </div>
     </nav>
@@ -94,7 +97,7 @@
 
     <section class="terminal-section" id="terminal" aria-labelledby="terminal-title">
       <div class="terminal-layout shell">
-        <div><h2 id="terminal-title">Two names, one wizard.</h2><p>Type <code>copywiz</code>, or <code>cwz</code> when you’re in a hurry, just like <code>swz</code> for SpaceWiz and <code>fwz</code> for FindWiz. Embed it anywhere through the Rust crate or the C library.</p><a href="https://github.com/Linkek/CopyWiz#readme">Read the guide</a></div>
+        <div><h2 id="terminal-title">Two names, one wizard.</h2><p>Type <code>copywiz</code>, or <code>cwz</code> when you’re in a hurry, just like <code>swz</code> for SpaceWiz and <code>srw</code> for SearchWiz. Embed it anywhere through the Rust crate or the C library.</p><a href="https://github.com/BatchRouter/CopyWiz#readme">Read the guide</a></div>
         <div class="terminal-panel"><p>Terminal</p><pre><code><span aria-hidden="true">$ </span>cwz copy ~/Projects /mnt/backup/Projects
 <span aria-hidden="true">$ </span>cwz copy --verify movie.mkv /Volumes/NAS/Movies
 <span aria-hidden="true">$ </span>cwz media D:\ \\nas\share
@@ -105,46 +108,56 @@
     <section class="download-section" id="download" aria-labelledby="download-title">
       <div class="shell">
         <div class="download-heading"><h2 id="download-title">Download CopyWiz.</h2><p>Both names, <code>copywiz</code> and <code>cwz</code>, plus the C library. Free.</p></div>
-        <div class="terminal-panel" style="margin-bottom:1rem"><p>Quickest: paste one line</p><pre><code><span aria-hidden="true">PS&gt; </span>irm https://linkek.github.io/CopyWiz/install.ps1 | iex
-<span aria-hidden="true">$ </span>curl -fsSL https://linkek.github.io/CopyWiz/install.sh | sh</code></pre></div>
+        <div class="terminal-panel" style="margin-bottom:1rem"><p>Quickest: paste one line</p><pre><code><span aria-hidden="true">PS&gt; </span>irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
+<span aria-hidden="true">$ </span>curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh</code></pre></div>
         <div class="download-grid">
           <article class="download-card">
-            <h3>Windows x64</h3>
-            <p>Unzip and run <code>cwz.exe</code>, or let the installer put it on your PATH.</p>
-            <a class="download-primary" href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-windows-x64.zip">Windows <small>ZIP</small></a>
-            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/install.ps1">PowerShell installer <small>PS1</small></a>
+            <h3>Windows</h3>
+            <p>Setup adds both commands to your user PATH. The ZIP runs wherever you extract it.</p>
+            <a class="download-primary" href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64-setup.exe">Setup x64 <small>EXE</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64-setup.exe">Setup arm64 <small>EXE</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64.zip">Portable x64 <small>ZIP</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64.zip">Portable arm64 <small>ZIP</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/install.ps1">PowerShell installer <small>PS1</small></a>
           </article>
           <article class="download-card">
             <h3>macOS</h3>
-            <p>One universal archive for Apple Silicon and Intel Macs.</p>
-            <a class="download-primary" href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz">Universal <small>TAR.GZ</small></a>
-            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.tar.gz">Apple Silicon <small>TAR.GZ</small></a>
-            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-intel.tar.gz">Intel <small>TAR.GZ</small></a>
+            <p>Open the disk image and launch CopyWiz.pkg. The universal build runs on Apple Silicon and Intel.</p>
+            <a class="download-primary" href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.dmg">Universal <small>DMG</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.dmg">Apple Silicon <small>DMG</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.dmg">Intel <small>DMG</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.pkg">Universal <small>PKG</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.pkg">Apple Silicon <small>PKG</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.pkg">Intel <small>PKG</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz">Universal <small>TAR.GZ</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.tar.gz">Apple Silicon <small>TAR.GZ</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.tar.gz">Intel <small>TAR.GZ</small></a>
           </article>
           <article class="download-card">
             <h3>Linux</h3>
             <p>Packages for Debian, Ubuntu and Fedora, or a portable archive.</p>
-            <a class="download-primary" href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.deb">Debian and Ubuntu x64 <small>DEB</small></a>
-            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm">Fedora x64 <small>RPM</small></a>
-            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz">Portable x64 <small>TAR.GZ</small></a>
-            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb">Debian and Ubuntu arm64 <small>DEB</small></a>
-            <a href="https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz">Portable arm64 <small>TAR.GZ</small></a>
+            <a class="download-primary" href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.deb">Debian and Ubuntu x64 <small>DEB</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm">Fedora x64 <small>RPM</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz">Portable x64 <small>TAR.GZ</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb">Debian and Ubuntu arm64 <small>DEB</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.rpm">Fedora arm64 <small>RPM</small></a>
+            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz">Portable arm64 <small>TAR.GZ</small></a>
           </article>
         </div>
-        <div class="release-links"><a href="https://github.com/Linkek/CopyWiz/releases/latest/download/install.sh">Shell installer for macOS and Linux</a><a href="https://github.com/Linkek/CopyWiz/releases/latest">Release notes</a><a href="https://github.com/Linkek/CopyWiz/releases/latest/download/SHA256SUMS">SHA-256 checksums</a><a href="https://github.com/Linkek/CopyWiz#install">Setup instructions</a><a href="https://github.com/Linkek/CopyWiz/blob/main/FINDINGS.md">Benchmark log</a></div>
+        <div class="release-links"><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/install.sh">Shell installer for macOS and Linux</a><a href="https://github.com/BatchRouter/CopyWiz/releases/latest">Release notes</a><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/SHA256SUMS">SHA-256 checksums</a><a href="https://github.com/BatchRouter/CopyWiz#install">Setup instructions</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/FINDINGS.md">Benchmark log</a></div>
       </div>
     </section>
 
     <aside class="companion shell" aria-labelledby="companion-title">
-      <div><h2 id="companion-title">Part of the Wiz family.</h2><p>See what fills your disk with SpaceWiz. Find any file by name with FindWiz.</p></div>
-      <div class="release-links"><a href="https://linkek.github.io/SpaceWiz/">SpaceWiz <span aria-hidden="true">↗</span></a><a href="https://linkek.github.io/FindWiz/">FindWiz <span aria-hidden="true">↗</span></a></div>
+      <div><h2 id="companion-title">Part of the Wiz family.</h2><p>See what fills your disk with SpaceWiz. Find any file by name with SearchWiz.</p></div>
+      <div class="release-links"><a href="https://batchrouter.github.io/StartWiz/">All tools on StartWiz <span aria-hidden="true">↗</span></a><a href="https://batchrouter.github.io/SpaceWiz/">SpaceWiz <span aria-hidden="true">↗</span></a><a href="https://batchrouter.github.io/SearchWiz/">SearchWiz <span aria-hidden="true">↗</span></a></div>
     </aside>
   </main>
 
   <footer class="site-footer">
     <div class="shell footer-layout">
       <a class="brand" href="#top"><img src="assets/copywiz.svg" width="30" height="30" alt="">CopyWiz</a>
-      <div><a href="https://github.com/Linkek/CopyWiz">Source on GitHub</a><a href="https://github.com/Linkek/CopyWiz/issues">Report an issue</a></div>
+      <div><a href="https://batchrouter.com">By BatchRouter</a><a href="https://github.com/BatchRouter/CopyWiz">Source on GitHub</a><a href="https://github.com/BatchRouter/CopyWiz/issues">Report an issue</a></div>
     </div>
   </footer>
   <script src="assets/site.js"></script>

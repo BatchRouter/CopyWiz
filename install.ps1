@@ -1,9 +1,9 @@
-# Install CopyWiz (copywiz.exe + cwz.exe) for the current user on Windows x64.
+# Install CopyWiz (copywiz.exe + cwz.exe) for the current user on Windows x64 or arm64.
 #
 # Easiest (works whatever your PowerShell execution policy is):
-#   irm https://linkek.github.io/CopyWiz/install.ps1 | iex
+#   irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
 # A specific version:
-#   & ([scriptblock]::Create((irm https://linkek.github.io/CopyWiz/install.ps1))) -Version v0.2.0
+#   & ([scriptblock]::Create((irm https://batchrouter.github.io/CopyWiz/install.ps1))) -Version v0.3.0
 # From a downloaded copy of this file:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 #
@@ -24,28 +24,33 @@ param(
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
 
-    if ($Version -and $Version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Use a release tag such as v0.2.0 (got '$Version')." }
+    if ($Version -and $Version -notmatch '\Av[0-9]+\.[0-9]+\.[0-9]+\z') { throw "Use a release tag in vX.Y.Z format (got '$Version')." }
     $architecture = $env:PROCESSOR_ARCHITEW6432
     if (-not $architecture) { $architecture = $env:PROCESSOR_ARCHITECTURE }
-    if ($architecture -ne 'AMD64') { throw 'This installer requires x64 Windows.' }
+    $asset = switch ($architecture) {
+        'AMD64' { 'copywiz-windows-x64.zip' }
+        'ARM64' { 'copywiz-windows-arm64.zip' }
+        default { throw 'This installer requires x64 or arm64 Windows.' }
+    }
     if (-not $InstallDir) { $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\CopyWiz' }
-    # Windows PowerShell 5.1 on older systems may not offer TLS 1.2 by default; GitHub requires it.
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $InstallDir = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallDir))
 
-    $base = 'https://github.com/Linkek/CopyWiz/releases'
+    $base = 'https://github.com/BatchRouter/CopyWiz/releases'
     $source = if ($Version) { "$base/download/$Version" } else { "$base/latest/download" }
-    $asset = 'copywiz-windows-x64.zip'
     # .FullName: on Windows PowerShell 5.1 a DirectoryInfo turns into just its *name* when used as a path.
     $scratchInfo = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) "copywiz-$([Guid]::NewGuid())"))
     $scratch = $scratchInfo.FullName
+    $originalSecurityProtocol = [Net.ServicePointManager]::SecurityProtocol
     try {
+        # Windows PowerShell 5.1 on older systems may not offer TLS 1.2 by default.
+        [Net.ServicePointManager]::SecurityProtocol = $originalSecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $zip = Join-Path $scratch $asset
         $manifest = Join-Path $scratch 'SHA256SUMS'
         Invoke-WebRequest -UseBasicParsing -Uri "$source/SHA256SUMS" -OutFile $manifest
         Invoke-WebRequest -UseBasicParsing -Uri "$source/$asset" -OutFile $zip
 
         $linePattern = '^([a-fA-F0-9]{64}) [ *]' + [regex]::Escape($asset) + '$'
-        $hashes = @(foreach ($line in [IO.File]::ReadAllLines($manifest)) { if ($line -match $linePattern) { $Matches[1] } })
+        $hashes = @(foreach ($line in [IO.File]::ReadAllLines($manifest)) { if ($line -cmatch $linePattern) { $Matches[1] } })
         if ($hashes.Count -ne 1 -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $hashes[0]) {
             throw 'The CopyWiz download failed SHA-256 verification.'
         }
@@ -74,6 +79,7 @@ param(
         Write-Host "CopyWiz $installed is installed in $InstallDir."
         if ($NoPathUpdate) { Write-Host "Run it as: & '$InstallDir\cwz.exe' --help" } else { Write-Host 'Try: cwz --help  (new terminals find it automatically)' }
     } finally {
+        [Net.ServicePointManager]::SecurityProtocol = $originalSecurityProtocol
         $scratchInfo.Delete($true)
     }
 } $Version $InstallDir ([bool]$NoPathUpdate)
