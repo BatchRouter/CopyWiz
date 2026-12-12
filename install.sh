@@ -1,6 +1,7 @@
 #!/bin/sh
 # Install CopyWiz (copywiz + cwz) into ~/.local/bin on macOS or Linux.
-#   sh install.sh [--version v0.2.0]
+#   curl -fsSL https://linkek.github.io/CopyWiz/install.sh | sh
+#   sh install.sh [--version v0.2.1]
 set -eu
 
 fail() {

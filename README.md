@@ -11,6 +11,40 @@
   · <a href="#embed-it">Use it from your own code</a>
 </p>
 
+## Install
+
+**Windows** (PowerShell, works with any execution policy):
+
+```powershell
+irm https://linkek.github.io/CopyWiz/install.ps1 | iex
+```
+
+**macOS and Linux:**
+
+```sh
+curl -fsSL https://linkek.github.io/CopyWiz/install.sh | sh
+```
+
+Both check the download against [SHA256SUMS](https://github.com/Linkek/CopyWiz/releases/latest/download/SHA256SUMS) before installing, then put `copywiz` and `cwz` on your PATH (Windows: `%LOCALAPPDATA%\Programs\CopyWiz`; macOS/Linux: `~/.local/bin`).
+
+Prefer to download by hand? Every package has both names plus the C library and header:
+
+| System | Package | Portable |
+| --- | --- | --- |
+| Windows x64 | [PowerShell installer](https://github.com/Linkek/CopyWiz/releases/latest/download/install.ps1) | [ZIP](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-windows-x64.zip) |
+| macOS (Apple Silicon + Intel) | [Shell installer](https://github.com/Linkek/CopyWiz/releases/latest/download/install.sh) | [Universal](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz) · [Apple Silicon](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.tar.gz) · [Intel](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-intel.tar.gz) |
+| Linux x64 | [DEB](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.deb) · [RPM](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm) | [Tar archive](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz) |
+| Linux arm64 | [DEB](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb) | [Tar archive](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz) |
+
+- **A downloaded `install.ps1` refuses to run?** Windows blocks unsigned scripts from the internet under the common `RemoteSigned` policy. Run it as `powershell -ExecutionPolicy Bypass -File .\install.ps1`, or `Unblock-File .\install.ps1` first, or just use the one-liner above.
+- **Pick a version:** `& ([scriptblock]::Create((irm https://linkek.github.io/CopyWiz/install.ps1))) -Version v0.2.1` on Windows, or `sh install.sh --version v0.2.1`.
+- **Other options (Windows):** `-InstallDir PATH`, `-NoPathUpdate` (or `COPYWIZ_INSTALL_DIR`, `COPYWIZ_NO_PATH_UPDATE=1` with the one-liner).
+- **Unsigned binaries:** Windows SmartScreen may ask once; macOS builds are ad-hoc signed without notarization.
+
+Or build it yourself with [Rust](https://rustup.rs): `cargo build --profile dist-small -p copywiz-cli`.
+
+## See it go
+
 ```
 $ cwz copy ~/Projects /mnt/backup/Projects
 18573 files, 448.9 MB in 3.55s (126 MB/s, 8 threads, Ssd -> Ssd)
@@ -49,24 +83,6 @@ Honest notes:
 - robocopy still wins on small files on an SSD. Most of the gap is Windows Defender: it spends about 3× more CPU checking files written by a brand-new unsigned program than by Microsoft's own tool. Code-signing and more tuning are next.
 - robocopy and xcopy only exist on Windows. CopyWiz runs the same everywhere; Linux and macOS speed runs are still to come.
 - Everything (method, datasets, every single run) lives in [`bench/`](bench) and [`FINDINGS.md`](FINDINGS.md).
-
-## Install
-
-Each download has both names, `copywiz` and `cwz`, plus the C library and header.
-
-| System | Package | Portable |
-| --- | --- | --- |
-| Windows x64 | [PowerShell installer](https://github.com/Linkek/CopyWiz/releases/latest/download/install.ps1) | [ZIP](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-windows-x64.zip) |
-| macOS (Apple Silicon + Intel) | [Shell installer](https://github.com/Linkek/CopyWiz/releases/latest/download/install.sh) | [Universal](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz) · [Apple Silicon](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.tar.gz) · [Intel](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-macos-intel.tar.gz) |
-| Linux x64 | [DEB](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.deb) · [RPM](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm) | [Tar archive](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz) |
-| Linux arm64 | [DEB](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb) | [Tar archive](https://github.com/Linkek/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz) |
-
-- **Windows:** `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1` installs to `%LOCALAPPDATA%\Programs\CopyWiz` and adds it to your PATH. Or unzip anywhere and run `cwz.exe`.
-- **macOS and Linux:** `sh ./install.sh` puts `copywiz` and `cwz` in `~/.local/bin`. Or `sudo apt install ./copywiz-linux-x64.deb` / `sudo dnf install ./copywiz-linux-x64.rpm`.
-- **Pick a version:** `-Version v0.2.0` (Windows) or `--version v0.2.0` (macOS/Linux).
-- **Check it:** compare the SHA-256 hash with [SHA256SUMS](https://github.com/Linkek/CopyWiz/releases/latest/download/SHA256SUMS) (`Get-FileHash`, `shasum -a 256` or `sha256sum`); the installers do this for you. The binaries are unsigned, so Windows SmartScreen may ask once; macOS builds are ad-hoc signed without notarization.
-
-Or build it yourself with [Rust](https://rustup.rs): `cargo build --profile dist-small -p copywiz-cli`.
 
 ## Use it
 

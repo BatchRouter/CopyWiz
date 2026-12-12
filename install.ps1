@@ -1,54 +1,79 @@
 # Install CopyWiz (copywiz.exe + cwz.exe) for the current user on Windows x64.
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 [-Version v0.2.0]
+#
+# Easiest (works whatever your PowerShell execution policy is):
+#   irm https://linkek.github.io/CopyWiz/install.ps1 | iex
+# A specific version:
+#   & ([scriptblock]::Create((irm https://linkek.github.io/CopyWiz/install.ps1))) -Version v0.2.0
+# From a downloaded copy of this file:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+#
+# Options (or environment variables, for the irm | iex form):
+#   -Version vX.Y.Z      COPYWIZ_VERSION        default: latest release
+#   -InstallDir PATH     COPYWIZ_INSTALL_DIR    default: %LOCALAPPDATA%\Programs\CopyWiz
+#   -NoPathUpdate        COPYWIZ_NO_PATH_UPDATE=1   don't add the folder to your user PATH
 [CmdletBinding()]
 param(
-    [ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+$')]
-    [string] $Version
+    [string] $Version = $env:COPYWIZ_VERSION,
+    [string] $InstallDir = $env:COPYWIZ_INSTALL_DIR,
+    [switch] $NoPathUpdate = ($env:COPYWIZ_NO_PATH_UPDATE -eq '1')
 )
 
-$ErrorActionPreference = 'Stop'
-$architecture = $env:PROCESSOR_ARCHITEW6432
-if (-not $architecture) { $architecture = $env:PROCESSOR_ARCHITECTURE }
-if ($architecture -ne 'AMD64') { throw 'This installer requires x64 Windows.' }
-
-$base = 'https://github.com/Linkek/CopyWiz/releases'
-$source = if ($Version) { "$base/download/$Version" } else { "$base/latest/download" }
-$asset = 'copywiz-windows-x64.zip'
-$scratch = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) "copywiz-$([Guid]::NewGuid())"))
-
-try {
+# Everything runs in its own scope, so `irm | iex` leaves your session's settings alone.
+& {
+    param([string] $Version, [string] $InstallDir, [bool] $NoPathUpdate)
+    $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    $zip = Join-Path $scratch $asset
-    $manifest = Join-Path $scratch 'SHA256SUMS'
-    Invoke-WebRequest -UseBasicParsing -Uri "$source/SHA256SUMS" -OutFile $manifest
-    Invoke-WebRequest -UseBasicParsing -Uri "$source/$asset" -OutFile $zip
 
-    $linePattern = '^([a-fA-F0-9]{64}) [ *]' + [regex]::Escape($asset) + '$'
-    $hashes = @(foreach ($line in [IO.File]::ReadAllLines($manifest)) { if ($line -match $linePattern) { $Matches[1] } })
-    if ($hashes.Count -ne 1 -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $hashes[0]) {
-        throw 'The CopyWiz download failed SHA-256 verification.'
-    }
+    if ($Version -and $Version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Use a release tag such as v0.2.0 (got '$Version')." }
+    $architecture = $env:PROCESSOR_ARCHITEW6432
+    if (-not $architecture) { $architecture = $env:PROCESSOR_ARCHITECTURE }
+    if ($architecture -ne 'AMD64') { throw 'This installer requires x64 Windows.' }
+    if (-not $InstallDir) { $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\CopyWiz' }
+    # Windows PowerShell 5.1 on older systems may not offer TLS 1.2 by default; GitHub requires it.
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $installDir = Join-Path $env:LOCALAPPDATA 'Programs\CopyWiz'
-    foreach ($exe in 'copywiz.exe', 'cwz.exe') {
-        $existing = Join-Path $installDir $exe
-        if ((Test-Path -LiteralPath $existing) -and -not ((& $existing --version) -match '^copywiz ')) {
-            throw "An unrelated program already exists at $existing."
+    $base = 'https://github.com/Linkek/CopyWiz/releases'
+    $source = if ($Version) { "$base/download/$Version" } else { "$base/latest/download" }
+    $asset = 'copywiz-windows-x64.zip'
+    # .FullName: on Windows PowerShell 5.1 a DirectoryInfo turns into just its *name* when used as a path.
+    $scratchInfo = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) "copywiz-$([Guid]::NewGuid())"))
+    $scratch = $scratchInfo.FullName
+    try {
+        $zip = Join-Path $scratch $asset
+        $manifest = Join-Path $scratch 'SHA256SUMS'
+        Invoke-WebRequest -UseBasicParsing -Uri "$source/SHA256SUMS" -OutFile $manifest
+        Invoke-WebRequest -UseBasicParsing -Uri "$source/$asset" -OutFile $zip
+
+        $linePattern = '^([a-fA-F0-9]{64}) [ *]' + [regex]::Escape($asset) + '$'
+        $hashes = @(foreach ($line in [IO.File]::ReadAllLines($manifest)) { if ($line -match $linePattern) { $Matches[1] } })
+        if ($hashes.Count -ne 1 -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $hashes[0]) {
+            throw 'The CopyWiz download failed SHA-256 verification.'
         }
-    }
-    $unpacked = Join-Path $scratch 'pkg'
-    Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
-    New-Item -ItemType Directory -Force $installDir | Out-Null
-    Copy-Item -Recurse -Force (Join-Path $unpacked '*') $installDir
 
-    # Put the install folder on this user's PATH (persistently and for this session).
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    if (($userPath -split ';') -notcontains $installDir) {
-        [Environment]::SetEnvironmentVariable('Path', ((@($userPath, $installDir) | Where-Object { $_ }) -join ';'), 'User')
+        foreach ($exe in 'copywiz.exe', 'cwz.exe') {
+            $existing = Join-Path $InstallDir $exe
+            if ((Test-Path -LiteralPath $existing) -and -not ((& $existing --version) -match '^copywiz ')) {
+                throw "An unrelated program already exists at $existing."
+            }
+        }
+        $unpacked = Join-Path $scratch 'pkg'
+        Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+        New-Item -ItemType Directory -Force $InstallDir | Out-Null
+        Copy-Item -Recurse -Force (Join-Path $unpacked '*') $InstallDir
+        # Downloaded files carry the "from the internet" mark; these were verified above.
+        Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Unblock-File
+
+        if (-not $NoPathUpdate) {
+            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+            if (($userPath -split ';') -notcontains $InstallDir) {
+                [Environment]::SetEnvironmentVariable('Path', ((@($userPath, $InstallDir) | Where-Object { $_ }) -join ';'), 'User')
+            }
+            if (($env:Path -split ';') -notcontains $InstallDir) { $env:Path += ";$InstallDir" }
+        }
+        $installed = (& (Join-Path $InstallDir 'copywiz.exe') --version) -replace '^copywiz ', ''
+        Write-Host "CopyWiz $installed is installed in $InstallDir."
+        if ($NoPathUpdate) { Write-Host "Run it as: & '$InstallDir\cwz.exe' --help" } else { Write-Host 'Try: cwz --help  (new terminals find it automatically)' }
+    } finally {
+        $scratchInfo.Delete($true)
     }
-    if (($env:Path -split ';') -notcontains $installDir) { $env:Path += ";$installDir" }
-    Write-Output "CopyWiz $((& (Join-Path $installDir 'copywiz.exe') --version) -replace '^copywiz ','') is installed in $installDir."
-    Write-Output 'Open a new terminal and try: cwz --help'
-} finally {
-    $scratch.Delete($true)
-}
+} $Version $InstallDir ([bool]$NoPathUpdate)
