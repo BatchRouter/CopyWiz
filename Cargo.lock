@@ -54,14 +54,14 @@ dependencies = [
 
 [[package]]
 name = "copywiz-cli"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "copywiz-core",
 ]
 
 [[package]]
 name = "copywiz-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "rayon",
@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "copywiz-ffi"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "copywiz-core",
 ]
