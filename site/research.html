@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" id="top">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17130e">
+  <title>CopyWiz Research and Benchmarks</title>
+  <meta name="description" content="Read how CopyWiz chooses a file copy strategy, inspect the Windows baseline, and reproduce the benchmarking method.">
+  <link rel="canonical" href="https://batchrouter.github.io/CopyWiz/research.html">
+  <link rel="icon" type="image/svg+xml" href="assets/copywiz.svg">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav class="shell nav" aria-label="Main navigation">
+      <a class="brand" href="./"><img src="assets/copywiz.svg" width="36" height="36" alt="">CopyWiz</a>
+      <div class="nav-links">
+        <a class="desktop-nav" href="#development">Development</a>
+        <a class="desktop-nav" href="#benchmark-results">Results</a>
+        <a href="#reproduce">Reproduce</a>
+        <a class="nav-download" href="./#download">Download</a>
+      </div>
+    </nav>
+  </header>
+  <main class="shell research" id="main">
+    <header class="research-title">
+      <h1>Research and benchmarks</h1>
+      <p>Copying one large file and copying a tree of small files spend time in different places. The Windows trials show how allocation, open handles, concurrency and the destination device shaped CopyWiz.</p>
+      <p class="research-links"><a href="#strategy">Copy strategies</a><a href="#benchmark-results">Windows results</a><a href="#reproduce">Run the harness</a><a href="results/windows-baseline.csv" download>Download the baseline CSV</a></p>
+    </header>
+
+    <section id="development" aria-labelledby="development-title">
+      <h2 id="development-title">How CopyWiz was developed</h2>
+      <ol class="research-list">
+        <li><strong>Pre-allocate the output.</strong> In the warm Windows small-file sweep, the manual write loop took 20–35 s without pre-sizing and 2.90–3.06 s with it. The CopyFileExW experiment also slowed when its pre-allocation was disabled. The buffered implementation sets the destination length before writing.</li>
+        <li><strong>Reuse open handles.</strong> In another warm Windows experiment, reopening files for verification took 23 s and hashing through open handles took 3.2–3.6 s. The Windows callback can set timestamps and compare hashes through handles the OS already opened. Verification also has readback paths for clones and copies that do not yield usable handles.</li>
+        <li><strong>Bound concurrent work.</strong> The cold small-file sweep measured 3.8 s with four workers, about 3.5 s with eight or sixteen, and 13.7 s with 32. The ordinary local worker count uses roughly two-thirds of logical CPUs, bounded at 4–12. A network route starts at 16. The optional adaptive controller is experimental.</li>
+        <li><strong>Keep large rotating-disk copies sequential.</strong> For one 3.65 GB movie, interleaved chunks were slower than sequential copying on the measured Windows routes. The planner uses a sequential path for large Windows copies and when a non-Windows route contains rotational or unknown storage. Non-Windows SSD and network chunking is a platform policy awaiting comparable measurement.</li>
+      </ol>
+      <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz/blob/main/FINDINGS.md">Experiment log</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/windows_copy_speed.md">Windows research</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/windows_gap_deep_dive.md">Windows copy analysis</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/linux_macos_copy_speed.md">Linux and macOS research</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/hdd_nas_algorithms.md">HDD and NAS research</a></p>
+    </section>
+
+    <section id="strategy" aria-labelledby="strategy-title">
+      <h2 id="strategy-title">How the copier chooses a path</h2>
+      <p>CopyWiz detects the source and destination storage, checks for a shared volume, and selects a strategy for each file. If the preferred API fails, it can fall back to a buffered copy and report a failure if that also fails.</p>
+      <dl class="research-strategies">
+        <div><dt>Copy-on-write clone</dt><dd>A supported filesystem can share blocks on the same volume. Support depends on the platform, volume and filesystem configuration. A clone can still require reading both files when verification is requested.</dd></div>
+        <div><dt>Native copy</dt><dd>CopyWiz uses CopyFileExW on Windows and Rust’s standard file copy on other platforms. Windows native copy can carry NTFS alternate data streams. Platform APIs and filesystems determine which metadata survives.</dd></div>
+        <div><dt>Buffered copy</dt><dd>CopyWiz pre-sizes the destination and copies it in one stream. It can hash bytes during the copy, read the destination for verification and apply metadata on the open handle.</dd></div>
+        <div><dt>Parallel chunks</dt><dd>Eligible large files on non-Windows SSD or network routes can use independent positional reads and writes. The default chunking threshold is 64 MiB. The planner avoids that path for large transfers involving rotational or unknown storage.</dd></div>
+      </dl>
+      <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz/blob/main/crates/copywiz-core/src/plan.rs">Strategy planner</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/crates/copywiz-core/src/io.rs">Platform copy implementations</a></p>
+    </section>
+
+    <section id="benchmark-results" aria-labelledby="benchmark-title">
+      <h2 id="benchmark-title">Windows benchmark results</h2>
+      <p>These are historical trials on Windows 11 with a Ryzen 5 3600, 32 GB RAM, NVMe SSD, Seagate SATA HDD and Defender real-time protection on. Each figure is the median of three rounds with cold-source-cache preparation. The timed interval ends when the copy process exits.</p>
+      <div class="research-table" tabindex="0" role="region" aria-label="Windows benchmark medians by workload and copy tool">
+        <table>
+          <caption>Process-exit seconds. Incomplete copies missed 961 files.</caption>
+          <thead><tr><th scope="col">Workload</th><th scope="col">CopyWiz</th><th scope="col">robocopy /MT:8</th><th scope="col">robocopy, one thread</th><th scope="col">xcopy</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">3.65 GB movie, SSD → SSD</th><td>1.93</td><td>1.94</td><td>1.96</td><td>2.14</td></tr>
+            <tr><th scope="row">18,573-file project, SSD → SSD</th><td>3.55</td><td>2.89</td><td>8.72</td><td>9.54 <small>incomplete</small></td></tr>
+            <tr><th scope="row">Same project, SSD → HDD</th><td>28.44</td><td>42.19</td><td>64.95</td><td>61.27 <small>incomplete</small></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="research-list">
+        <li>The 18,573-file project was a pnpm tree with 2,363 directories and about 0.45 GB of content. Links were excluded from the input. The large input was one 3.65 GB x264 file.</li>
+        <li>Cache preparation uses a Windows noncached open to try to evict source data. The harness writes to a fresh destination subdirectory and shuffles copy-profile order in each round with a recorded seed.</li>
+        <li>The harness times the process before reading file contents for verification. A separate phase requests a flush on destination files of at least 1 MiB. With that sampled flush included, the HDD project took 63.2 s for CopyWiz and 78.7 s for robocopy /MT:8. Smaller files are outside the flush sample.</li>
+        <li>File paths and sizes are checked against the manifest and regular file contents are checked using SHA-256. The harness records metadata checks separately. A tool can exit successfully with an incomplete result, as xcopy did for the project's long paths.</li>
+        <li>The HDD movie timings ranged from 16 to 235 s across three rounds and yielded no stable ordering. A separate warm Defender probe measured different scanning CPU time across programs. The share of the cold small-file gap attributable to that effect remains unquantified.</li>
+      </ul>
+      <p>The CSV transcribes published medians from the original README, race chart and experiment log. Original fixtures and individual SQLite observations were local and are absent from this repository. These figures describe historical Windows builds. Linux and macOS have correctness CI and the published set contains no comparable speed measurements.</p>
+      <p class="research-links"><a href="results/windows-baseline.csv" download>Download CSV</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/FINDINGS.md">Read the findings</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/bench/bench.py">Read the harness</a></p>
+    </section>
+
+    <section id="reproduce" aria-labelledby="reproduce-title">
+      <h2 id="reproduce-title">Reproduce the method</h2>
+      <p>On Windows, install CopyWiz and Python 3.12 or later, then open PowerShell in a clone of the CopyWiz repository. The example uses an SSD for both source and destination and needs at least 12 GiB free. If your temporary directory is on a different drive, choose the intended drive in <code>$benchRoot</code> and label the route accordingly. The harness requires a scratch path containing <code>copywiz-bench</code> because it recreates its destination between runs. The built-in generator makes a 20,000-file small workload and two 2 GiB files. It generates fresh content with similar workload shapes and records each source hash.</p>
+      <div class="terminal-panel">
+        <p id="repro-label">Windows PowerShell</p>
+        <pre tabindex="0" role="region" aria-labelledby="repro-label"><code>py -3 --version
+$env:CWZ_BIN = (Get-Command cwz -CommandType Application).Source
+$benchRoot = Join-Path $env:TEMP ("copywiz-bench-" + [guid]::NewGuid().ToString("N"))
+$benchData = Join-Path $benchRoot "data"
+$benchDestination = Join-Path $benchRoot "destination"
+$benchDb = Join-Path $benchRoot "results.db"
+
+py -3 bench/bench.py gen --data $benchData --datasets small large
+py -3 bench/bench.py run --data $benchData --dst $benchDestination --datasets small large --tools 'zipline[auto]' 'robocopy[mt8]' 'robocopy[single]' 'xcopy[default]' --mode round --reps 3 --seed 1 --route ssd-ssd --campaign public --cache cold --settle 20 --db $benchDb
+py -3 bench/bench.py report --campaign public --db $benchDb --out (Join-Path $benchRoot "results.md")</code></pre>
+      </div>
+      <p>The harness retains the historical <code>zipline[auto]</code> label for CopyWiz. Use the same generated input directory for repeat trials. To compare a second storage route, provide a new <code>copywiz-bench</code> scratch destination on that volume and record a different <code>--route</code>. Record the CopyWiz and OS versions, source and destination storage, cache preparation, and verification results alongside the medians.</p>
+      <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz#install">Install CopyWiz and check the version</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/bench/bench.py">Harness commands and output schema</a></p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-layout">
+      <a class="brand" href="./"><img src="assets/copywiz.svg" width="30" height="30" alt="">CopyWiz</a>
+      <div><a href="https://batchrouter.github.io/StartWiz/">Wiz family</a><a href="https://github.com/BatchRouter/CopyWiz">Source on GitHub</a></div>
+    </div>
+  </footer>
+</body>
+</html>

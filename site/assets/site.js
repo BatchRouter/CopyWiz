@@ -1,5 +1,5 @@
 {
-  // Measured medians (seconds, lower is faster). Source: bench/dev.db in the CopyWiz repo.
+  // Measured medians (seconds, lower is faster). Source: published historical medians in results/windows-baseline.csv.
   // Windows 11, Ryzen 5 3600, NVMe SSD / SATA HDD, Defender on, cold cache, 3 rounds each.
   const races = {
     big: {
@@ -23,7 +23,7 @@
       ],
     },
     hdd: {
-      note: "The same 18,573 files, SSD → spinning hard disk. Time until the tool finishes; the disk still writes out its cache afterwards for every tool (counting that too: CopyWiz 63 s, robocopy /MT:8 79 s).",
+      note: "The same 18,573 files, SSD → spinning hard disk. Process-exit times. Including the sampled flush raises CopyWiz to 63.2 s and robocopy /MT:8 to 78.7 s.",
       lanes: [
         ["CopyWiz", 28.44, true],
         ["robocopy /MT:8", 42.19],
@@ -37,6 +37,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const body = document.getElementById("race-lanes");
   const note = document.getElementById("race-note");
+  const panel = document.getElementById("race-panel");
   const tabs = [...document.querySelectorAll(".race-tabs button")];
 
   function show(key) {
@@ -51,16 +52,28 @@
     requestAnimationFrame(() => requestAnimationFrame(() => {
       for (const bar of body.querySelectorAll(".bar")) bar.style.width = bar.dataset.w + "%";
     }));
-    for (const t of tabs) t.setAttribute("aria-selected", String(t.dataset.race === key));
+    for (const tab of tabs) {
+      const selected = tab.dataset.race === key;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      if (selected) panel.setAttribute("aria-labelledby", tab.id);
+    }
   }
 
   for (const t of tabs) t.addEventListener("click", () => show(t.dataset.race));
-  document.addEventListener("keydown", (e) => {
-    if (!tabs.includes(document.activeElement) || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-    const i = tabs.indexOf(document.activeElement) + (e.key === "ArrowRight" ? 1 : -1);
-    const next = tabs[(i + tabs.length) % tabs.length];
-    next.focus();
+  tabs[0].parentElement.addEventListener("keydown", (event) => {
+    const current = tabs.indexOf(document.activeElement);
+    const destinations = {
+      ArrowLeft: (current + tabs.length - 1) % tabs.length,
+      ArrowRight: (current + 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    };
+    if (current < 0 || !Object.hasOwn(destinations, event.key)) return;
+    event.preventDefault();
+    const next = tabs[destinations[event.key]];
     show(next.dataset.race);
+    next.focus();
   });
   show("big");
 }
