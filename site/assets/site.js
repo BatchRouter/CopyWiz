@@ -32,6 +32,15 @@
         ["robocopy (1 thread)", 64.95],
       ],
     },
+    hddssd: {
+      note: "The same 18,573 files, spinning hard disk → SSD. CopyWiz 0.4 reads a spinning source in on-disk order. Medians of five rounds.",
+      lanes: [
+        ["CopyWiz 0.4", 12.70, true],
+        ["robocopy /MT:32", 13.95],
+        ["robocopy /MT:8", 15.21],
+        ["CopyWiz 0.3", 15.56, true],
+      ],
+    },
   };
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

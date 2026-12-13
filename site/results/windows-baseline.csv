@@ -17,3 +17,11 @@ node,SSD to HDD,18573,0.45,xcopy,default,process_exit,61.27,3,cold,incomplete,96
 node,SSD to HDD,18573,0.45,robocopy,single,process_exit,64.95,3,cold,complete,0,original race chart and FINDINGS dev-10
 node,SSD to HDD,18573,0.45,CopyWiz,auto,exit_plus_sampled_flush,63.2,3,cold,complete,0,FINDINGS dev-10
 node,SSD to HDD,18573,0.45,robocopy,MT:8,exit_plus_sampled_flush,78.7,3,cold,complete,0,FINDINGS dev-10
+node,HDD to SSD,18573,0.45,CopyWiz 0.4 (disk order),auto,process_exit,12.70,5,cold,complete,0,FINDINGS dev-13
+node,HDD to SSD,18573,0.45,robocopy,MT:32,process_exit,13.95,5,cold,complete,0,FINDINGS dev-13
+node,HDD to SSD,18573,0.45,robocopy,MT:8,process_exit,15.21,5,cold,complete,0,FINDINGS dev-13
+node,HDD to SSD,18573,0.45,CopyWiz 0.3 (walk order),auto,process_exit,15.56,5,cold,complete,0,FINDINGS dev-13
+nushell,SSD to NAS (SMB 1 GbE),1925,0.012,CopyWiz,-j 8/16/32,process_exit_unstalled_runs,9.02,2,warm,complete,0,FINDINGS NAS sweep (range 8.83-10.45)
+nushell,SSD to NAS (SMB 1 GbE),1925,0.012,robocopy,MT:32/64,process_exit_unstalled_runs,14.51,2,warm,complete,0,FINDINGS NAS sweep (range 14.06-16.02)
+nushell,NAS to SSD (SMB 1 GbE),1925,0.012,CopyWiz,-j 8,process_exit,4.69,2,warm,complete,0,FINDINGS NAS sweep (4.04 and 5.34)
+nushell,NAS to SSD (SMB 1 GbE),1925,0.012,robocopy,MT:32,process_exit,5.23,2,warm,complete,0,FINDINGS NAS sweep (4.73 and 5.72)

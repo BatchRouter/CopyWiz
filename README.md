@@ -51,8 +51,8 @@ Native packages and portable archives also include the C library and header. The
 - Windows Setup installs for the current user, updates PATH and registers an uninstaller.
 - On macOS, open the disk image and launch `CopyWiz.pkg`, or download the PKG directly. The package installs in `/usr/local` and may request an administrator password. The installer package is unsigned and the binaries are ad-hoc signed.
 - On Debian or Ubuntu, install the downloaded package with `sudo apt install ./copywiz-linux-x64.deb`. On Fedora, run `sudo dnf install ./copywiz-linux-x64.rpm`. Substitute the arm64 file name on an arm64 system.
-- To pin Windows to v0.3.0, use `& ([scriptblock]::Create((irm https://github.com/BatchRouter/CopyWiz/releases/download/v0.3.0/install.ps1))) -Version v0.3.0`. Use `-InstallDir PATH` and `-NoPathUpdate` for a custom location. The `irm | iex` form accepts `COPYWIZ_INSTALL_DIR` and `COPYWIZ_NO_PATH_UPDATE=1`.
-- To pin macOS or Linux to v0.3.0, download the [versioned shell installer](https://github.com/BatchRouter/CopyWiz/releases/download/v0.3.0/install.sh) and run `sh install.sh --version v0.3.0`.
+- To pin Windows to v0.4.0, use `& ([scriptblock]::Create((irm https://github.com/BatchRouter/CopyWiz/releases/download/v0.4.0/install.ps1))) -Version v0.4.0`. Use `-InstallDir PATH` and `-NoPathUpdate` for a custom location. The `irm | iex` form accepts `COPYWIZ_INSTALL_DIR` and `COPYWIZ_NO_PATH_UPDATE=1`.
+- To pin macOS or Linux to v0.4.0, download the [versioned shell installer](https://github.com/BatchRouter/CopyWiz/releases/download/v0.4.0/install.sh) and run `sh install.sh --version v0.4.0`.
 
 ## Quick start
 
@@ -80,6 +80,7 @@ For a disposable demo, make a `Photos` folder in an empty directory and place an
 <a id="what-makes-it-fast"></a>
 
 - **Copy strategy per file.** CopyWiz tries a same-volume copy-on-write clone where supported, then selects the operating system copy API, a buffered stream or parallel chunks based on file size, storage type and verification settings. Large copies on rotating or unknown storage use a sequential path.
+- **Reads hard drives in disk order.** When the source is a spinning disk, CopyWiz reads files in the order they sit on the disk (NTFS file ID or inode), which cuts seeking. Copying 18,573 files from a hard drive took 12.7 s instead of 15.6 s.
 - **Concurrency by storage route.** `cwz media` reports best-effort storage detection. CopyWiz selects a worker count automatically. `--adaptive` is an experimental option for tuning workers during a copy.
 - **Check the bytes.** `--verify` compares BLAKE3 hashes for regular files. It reuses open handles where available and reads files back when the copy path needs it.
 - **Read the copy report.** Review counts, timings, errors and metadata notices. Add `--json` for a report that scripts can parse.
@@ -97,17 +98,35 @@ CopyWiz preserves supported timestamps and permissions. Windows ACLs, owners and
 
 <a id="the-race"></a>
 
-File shape and storage route changed the measured result. Historical Windows 11 trials ran on a Ryzen 5 3600 with an NVMe SSD, a SATA HDD and Defender enabled. Values are median seconds to process exit from three rounds with cold-source-cache preparation.
+**Every OS.** The `bench` workflow races CopyWiz against each system's own tools on six GitHub-hosted runners: macOS 15 ARM64 and Intel, Ubuntu 24.04 x64 and ARM64, and Windows x64 and ARM64. The rivals are cp, `cp -c` clones, ditto, rsync, tar and robocopy. CopyWiz finished first in every source-tree race. Medians of five, in seconds, against the fastest other tool on each runner:
+
+| Runner | curl tree (4,050 files) | Nushell tree (1,925 files) | 1 GiB file |
+| --- | ---: | ---: | ---: |
+| macOS 15 ARM64 | **0.437** vs 0.488 | **0.313** vs 0.339 | 0.018 vs 0.009 (both clone) |
+| macOS 15 Intel | **0.993** vs 1.179 | **0.539** vs 0.632 | 0.010 vs 0.008 (both clone) |
+| Ubuntu 24.04 x64 | **0.132** vs 0.160 | **0.051** vs 0.077 | 0.327 vs 0.325 |
+| Ubuntu 24.04 ARM64 | **0.058** vs 0.073 | **0.031** vs 0.039 | 0.225 vs 0.224 |
+| Windows Server 2022 x64 | **0.549** vs 0.617 | **0.293** vs 0.342 | 0.266 vs 0.260 |
+| Windows 11 ARM64 | **0.497** vs 0.597 | **0.273** vs 0.332 | 0.387 vs 0.365 |
+
+Hosted runners are shared virtual machines, so treat these as direction across operating systems. On the big file every tool came within 2–22 ms of the best.
+
+**One Windows PC.** Windows 11 on a Ryzen 5 3600 with an NVMe SSD, a SATA HDD and Defender enabled. Values are median seconds to process exit with cold-source-cache preparation: three rounds, or five for HDD → SSD.
 
 | Workload | CopyWiz | robocopy /MT:8 | robocopy (one thread) | xcopy |
 | --- | ---: | ---: | ---: | ---: |
 | 3.65 GB movie, SSD → SSD | 1.93 | 1.94 | 1.96 | 2.14 |
-| 18,573-file project, SSD → SSD | 3.55 | 2.89 | 8.72 | 9.54 (incomplete) |
-| Same project, SSD → HDD | 28.44 | 42.19 | 64.95 | 61.27 (incomplete) |
+| 18,573-file project, SSD → SSD | 3.55 | **2.89** | 8.72 | 9.54 (incomplete) |
+| Same project, SSD → HDD | **28.44** | 42.19 | 64.95 | 61.27 (incomplete) |
+| Same project, HDD → SSD | **12.70** | 15.21 | | |
 
-The tools were about even on the movie. Robocopy /MT:8 led on the project between SSDs, and CopyWiz led when the project destination was a hard drive. Each incomplete xcopy row missed 961 files. Including the harness's sampled post-exit flush raised the HDD project times to 63.2 s for CopyWiz and 78.7 s for robocopy /MT:8. The HDD movie ranged from 16 to 235 s across rounds. The published timings cover this Windows machine and historical builds. Current Linux and macOS coverage consists of correctness CI.
+- **HDD → SSD:** robocopy /MT:32 took 13.95 s, and CopyWiz 0.3, before disk-order reading, 15.56 s.
+- **NAS over 1 GbE:** to the NAS, 1,925 files took 8.8–10.5 s with CopyWiz against 14.1–16.0 s with robocopy /MT:32 or /MT:64. From the NAS it was 4.0–5.3 s against 4.7–5.7 s.
+- **Incomplete xcopy runs** missed 961 files.
+- **Where robocopy leads:** between SSDs on small files. Tests trace that gap to how Windows Defender treats each copying program, not to the copy calls; the [findings](FINDINGS.md) have the details.
+- **Linux on ext4 (WSL2):** CopyWiz copied the project in 0.80 s, against 2.94 s for rsync and 3.51 s for `cp -a`.
 
-The published CSV captures the available medians. The research page describes the output checks and how to rerun the method with freshly generated files of similar shapes. The original fixtures and per-run SQLite databases were local to the trials. [Research and reproducibility](https://batchrouter.github.io/CopyWiz/research.html) · [Baseline CSV](site/results/windows-baseline.csv) · [Findings](FINDINGS.md) · [Harness](bench/bench.py)
+The published CSV captures the available medians. The research page describes the output checks and how to rerun the method with freshly generated files of similar shapes. The original fixtures and per-run SQLite databases were local to the trials. [Research and reproducibility](https://batchrouter.github.io/CopyWiz/research.html) · [Windows CSV](site/results/windows-baseline.csv) · [Cross-OS CSV](site/results/cross-os-ci.csv) · [Findings](FINDINGS.md) · [Harness](bench/bench.py)
 
 Read the four development reports and their cited papers in the [CopyWiz research index](research/README.md). The [CoreWiz research collection](https://github.com/BatchRouter/CoreWiz/tree/main/research/copywiz) includes the suite's CopyWiz study and evidence.
 
@@ -125,7 +144,7 @@ cargo build --locked --release -p copywiz-ffi
 cargo test --locked --release
 ```
 
-The two commands are in `target/dist-small` and the shared library is in `target/release`. The engine, CLI and C API are in [crates/](crates/). [Release v0.3.0](https://github.com/BatchRouter/CopyWiz/releases/tag/v0.3.0)
+The two commands are in `target/dist-small` and the shared library is in `target/release`. The engine, CLI and C API are in [crates/](crates/). [Release v0.4.0](https://github.com/BatchRouter/CopyWiz/releases/tag/v0.4.0)
 
 ## The Wiz family
 
