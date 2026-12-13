@@ -106,6 +106,9 @@ The two incomplete xcopy rows each missed 961 files. On the HDD project, includi
 
 The research page explains the Windows experiments that shaped the engine, how the benchmark checks output, and how to generate equivalent workload shapes. The CSV captures published medians. Original fixtures and per-run SQLite databases are absent from this repository. [Research and reproducibility](https://batchrouter.github.io/CopyWiz/research.html) · [Baseline CSV](site/results/windows-baseline.csv) · [Findings](FINDINGS.md) · [Harness](bench/bench.py)
 
+
+Browse [CopyWiz research notes and published papers](research/) for the four development reports, the external work they discuss and the links to the measured data. The [CoreWiz research collection](https://github.com/BatchRouter/CoreWiz/tree/main/research/copywiz) includes the suite's CopyWiz study and evidence.
+
 ## Build from source
 
 <a id="build"></a>
