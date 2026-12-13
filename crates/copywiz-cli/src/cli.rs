@@ -26,7 +26,7 @@ COPY OPTIONS:
         --chunk-threshold-mib <N> files >= N MiB may be copied in parallel chunks [default: 64]
         --chunk-mib <N>           chunk size for parallel copy [default: 16]
         --strategy <S>            force clone|os_copy|buffered|chunked (experiments)
-        --order <O>               size|walk|big-then-walk file order [default: big-then-walk]
+        --order <O>               size|walk|big-then-walk|disk file order [default: big-then-walk]
         --deferred-close <N>      close written files on N background threads [default: 0]
         --pipeline                start copying while still scanning (walk order)
         --copyfile2 | --copyfileex  Windows copy API for OS copies
