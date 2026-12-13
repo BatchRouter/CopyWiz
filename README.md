@@ -1,12 +1,12 @@
-<h1 align="center"><img src="site/assets/copywiz.svg" width="48" height="48" alt=""><br>CopyWiz</h1>
-<p align="center">Copy files and folders on Windows, macOS and Linux. Verify file contents on request and see which metadata the copy preserved.</p>
-<p align="center">
-  <a href="#install"><strong>Install CopyWiz</strong></a>
-  · <a href="https://batchrouter.github.io/CopyWiz/">Website</a>
-  · <a href="#the-race">Benchmarks</a>
-  · <a href="#embed-it">Use it from your own code</a>
-  · <a href="https://batchrouter.github.io/StartWiz/">StartWiz</a>
-</p>
+# CopyWiz
+
+Copy files and folders on Windows, macOS and Linux, verify the bytes on request, and see what metadata the destination preserved. Made by [BatchRouter](https://batchrouter.com).
+
+[Install](#install) · [Website](https://batchrouter.github.io/CopyWiz/) · [Downloads](https://github.com/BatchRouter/CopyWiz/releases/latest) · [Benchmarks](#the-race) · [Wiz suite](https://batchrouter.github.io/StartWiz/)
+
+![CopyWiz copies a Photos folder and reports three verified files with zero mismatches.](docs/media/readme.png)
+
+In this generated example, `cwz copy --verify ./Photos ./Photos-verified` reports `verified: 3 files, 0 mismatches` with CopyWiz 0.3.0 on Windows.
 
 ## Install
 
@@ -59,19 +59,21 @@ Native packages and portable archives also include the C library and header. The
 <a id="use-it"></a>
 <a id="see-it-go"></a>
 
-The two command names, `copywiz` and `cwz`, have the same options. Copying a directory places its contents in the destination directory.
+The two command names, `copywiz` and `cwz`, have the same options. Run this from the parent of an existing `Photos` folder. Pick a fresh destination for the example. CopyWiz places the folder's contents directly inside the destination.
 
 ```powershell
-cwz copy --verify ".\Photos" ".\Photos-backup"
+cwz copy --verify ".\Photos" ".\Photos-verified"
 cwz media C:\
 ```
 
 ```sh
-cwz copy --verify ./Photos ./Photos-backup
-cwz copy --json ./Photos ./Photos-backup
+cwz copy --verify ./Photos ./Photos-verified
+cwz copy --json ./Photos ./Photos-report
 cwz media .
 cwz --help
 ```
+
+For a disposable demo, make a `Photos` folder in an empty directory and place any three small text files in it before running the verified copy. The final `verified` line reports how many regular files passed and how many mismatched. Use `cwz media` to see what CopyWiz detects about a path's storage.
 
 ## Features
 
@@ -79,7 +81,8 @@ cwz --help
 
 - **Copy strategy per file.** CopyWiz tries a same-volume copy-on-write clone where supported, then selects the operating system copy API, a buffered stream or parallel chunks based on file size, storage type and verification settings. Large copies on rotating or unknown storage use a sequential path.
 - **Concurrency by storage route.** `cwz media` reports best-effort storage detection. CopyWiz selects a worker count automatically. `--adaptive` is an experimental option for tuning workers during a copy.
-- **Check the bytes.** `--verify` compares BLAKE3 hashes for regular files. It reuses open handles where available and reads files back when the copy path needs it. `--json` returns counts, timings, errors and metadata notices for scripts.
+- **Check the bytes.** `--verify` compares BLAKE3 hashes for regular files. It reuses open handles where available and reads files back when the copy path needs it.
+- **Read the copy report.** Review counts, timings, errors and metadata notices. Add `--json` for a report that scripts can parse.
 
 ### Embed it
 
@@ -94,7 +97,7 @@ CopyWiz preserves supported timestamps and permissions. Windows ACLs, owners and
 
 <a id="the-race"></a>
 
-Historical Windows 11 trials ran on a Ryzen 5 3600 with an NVMe SSD, a SATA HDD and Defender enabled. Values are median seconds to process exit from three cold-source-cache rounds. Use the complete rows when comparing tools.
+File shape and storage route changed the measured result. Historical Windows 11 trials ran on a Ryzen 5 3600 with an NVMe SSD, a SATA HDD and Defender enabled. Values are median seconds to process exit from three rounds with cold-source-cache preparation.
 
 | Workload | CopyWiz | robocopy /MT:8 | robocopy (one thread) | xcopy |
 | --- | ---: | ---: | ---: | ---: |
@@ -102,12 +105,11 @@ Historical Windows 11 trials ran on a Ryzen 5 3600 with an NVMe SSD, a SATA HDD 
 | 18,573-file project, SSD → SSD | 3.55 | 2.89 | 8.72 | 9.54 (incomplete) |
 | Same project, SSD → HDD | 28.44 | 42.19 | 64.95 | 61.27 (incomplete) |
 
-The two incomplete xcopy rows each missed 961 files. On the HDD project, including the harness's post-exit flush raised CopyWiz to 63.2 s and robocopy /MT:8 to 78.7 s. On the HDD movie, the same profiles swung widely between rounds, with results ranging from 16 to 235 s. The published timings cover this Windows machine and software generation. Linux and macOS have correctness CI and the published set contains no comparable speed measurements.
+The tools were about even on the movie. Robocopy /MT:8 led on the project between SSDs, and CopyWiz led when the project destination was a hard drive. Each incomplete xcopy row missed 961 files. Including the harness's sampled post-exit flush raised the HDD project times to 63.2 s for CopyWiz and 78.7 s for robocopy /MT:8. The HDD movie ranged from 16 to 235 s across rounds. The published timings cover this Windows machine and historical builds. Current Linux and macOS coverage consists of correctness CI.
 
-The research page explains the Windows experiments that shaped the engine, how the benchmark checks output, and how to generate equivalent workload shapes. The CSV captures published medians. Original fixtures and per-run SQLite databases are absent from this repository. [Research and reproducibility](https://batchrouter.github.io/CopyWiz/research.html) · [Baseline CSV](site/results/windows-baseline.csv) · [Findings](FINDINGS.md) · [Harness](bench/bench.py)
+The published CSV captures the available medians. The research page describes the output checks and how to rerun the method with freshly generated files of similar shapes. The original fixtures and per-run SQLite databases were local to the trials. [Research and reproducibility](https://batchrouter.github.io/CopyWiz/research.html) · [Baseline CSV](site/results/windows-baseline.csv) · [Findings](FINDINGS.md) · [Harness](bench/bench.py)
 
-
-Browse [CopyWiz research notes and published papers](research/) for the four development reports, the external work they discuss and the links to the measured data. The [CoreWiz research collection](https://github.com/BatchRouter/CoreWiz/tree/main/research/copywiz) includes the suite's CopyWiz study and evidence.
+Read the four development reports and their cited papers in the [CopyWiz research index](research/README.md). The [CoreWiz research collection](https://github.com/BatchRouter/CoreWiz/tree/main/research/copywiz) includes the suite's CopyWiz study and evidence.
 
 ## Build from source
 
@@ -129,11 +131,12 @@ The two commands are in `target/dist-small` and the shared library is in `target
 
 | Tool | What it does | Command |
 | --- | --- | --- |
-| [SpaceWiz](https://github.com/BatchRouter/SpaceWiz) | See which files and folders use your disk | `spacewiz-scan` · `swz` |
-| [SearchWiz](https://github.com/BatchRouter/SearchWiz) | Find files by name | `searchwiz-cli` · `srw` |
-| [CopyWiz](https://github.com/BatchRouter/CopyWiz) | Copy and verify files | `copywiz` · `cwz` |
+| [SpaceWiz](https://batchrouter.github.io/SpaceWiz/) | See which files and folders use your disk | `spacewiz-scan` · `swz` |
+| [SearchWiz](https://batchrouter.github.io/SearchWiz/) | Find files by name | `searchwiz-cli` · `srw` |
+| [ZipWiz](https://batchrouter.github.io/ZipWiz/) | Create, inspect, verify and extract archives | `zwz` |
+| [McpWiz](https://batchrouter.github.io/McpWiz/) | Use the Wiz file tools from an MCP client | `mcpwiz` |
 
-Browse the tools and installers at [StartWiz](https://batchrouter.github.io/StartWiz/).
+Browse the tools and installers at [StartWiz](https://batchrouter.github.io/StartWiz/) or find shared code and research at [CoreWiz](https://batchrouter.github.io/CoreWiz/).
 
 ## License
 

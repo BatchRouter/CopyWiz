@@ -4,66 +4,139 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17130e">
-  <title>CopyWiz – Fast File Copier for Windows, macOS &amp; Linux</title>
-  <meta name="description" content="CopyWiz copies files on Windows, macOS, and Linux. It adapts to your storage, verifies file contents on request, and reports what it preserved.">
   <meta name="author" content="BatchRouter">
-  <meta name="robots" content="index,follow">
-  <link rel="canonical" href="https://batchrouter.github.io/CopyWiz/">
   <link rel="icon" type="image/svg+xml" href="assets/copywiz.svg">
   <link rel="stylesheet" href="assets/site.css">
-  <style>
-    .download-section .terminal-panel { color: var(--text); color-scheme: dark; }
-    .terminal-panel pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  </style>
+  <!-- wiz:assets -->
+  <link rel="stylesheet" href="./assets/wiz-shell.css">
+  <!-- /wiz:assets -->
+  <!-- wiz:seo -->
+  <title>CopyWiz | Copy Files and Verify Transfers</title>
+  <meta name="description" content="Copy files on Windows, macOS and Linux. CopyWiz chooses a strategy for your storage, verifies file contents on request, and reports what it preserved.">
+  <link rel="canonical" href="https://batchrouter.github.io/CopyWiz/">
+  <meta name="robots" content="max-image-preview:large">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="CopyWiz">
-  <meta property="og:title" content="CopyWiz – Fast File Copier for Windows, macOS &amp; Linux">
-  <meta property="og:description" content="Choose a copy strategy for your storage and verify file contents on request.">
+  <meta property="og:title" content="CopyWiz | Copy Files and Verify Transfers">
+  <meta property="og:description" content="Copy files on Windows, macOS and Linux. CopyWiz chooses a strategy for your storage, verifies file contents on request, and reports what it preserved.">
   <meta property="og:url" content="https://batchrouter.github.io/CopyWiz/">
+  <meta property="og:image" content="https://batchrouter.github.io/CopyWiz/assets/social-card.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="CopyWiz transfer summary showing three example files verified with zero mismatches.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CopyWiz | Copy Files and Verify Transfers">
+  <meta name="twitter:description" content="Copy files on Windows, macOS and Linux. CopyWiz chooses a strategy for your storage, verifies file contents on request, and reports what it preserved.">
+  <meta name="twitter:image" content="https://batchrouter.github.io/CopyWiz/assets/social-card.png">
+  <meta name="twitter:image:alt" content="CopyWiz transfer summary showing three example files verified with zero mismatches.">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "name": "CopyWiz",
-    "publisher": {"@type": "Organization", "name": "BatchRouter", "url": "https://batchrouter.com"},
     "url": "https://batchrouter.github.io/CopyWiz/",
-    "description": "A fast file copier and copy library for Windows, macOS, and Linux.",
-    "operatingSystem": ["Windows", "macOS", "Linux"],
+    "description": "Copy files on Windows, macOS and Linux. CopyWiz chooses a strategy for your storage, verifies file contents on request, and reports what it preserved.",
+    "publisher": {
+      "@type": "Organization",
+      "name": "BatchRouter",
+      "url": "https://batchrouter.com/"
+    },
+    "name": "CopyWiz",
+    "image": "https://batchrouter.github.io/CopyWiz/assets/social-card.png",
     "applicationCategory": "UtilitiesApplication",
-    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+    "operatingSystem": [
+      "Windows",
+      "macOS",
+      "Linux"
+    ],
+    "offers": {
+      "@type": "Offer",
+      "price": 0
+    }
   }
   </script>
+  <!-- /wiz:seo -->
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <nav class="shell nav" aria-label="Main navigation">
-      <a class="brand" href="#top"><img src="assets/copywiz.svg" width="36" height="36" alt="">CopyWiz</a>
-      <div class="nav-links">
-        <a class="desktop-nav" href="#how-it-works">How it works</a>
-        <a class="desktop-nav" href="research.html">Research</a>
-        <a class="desktop-nav" href="#terminal">CLI</a>
-        <a class="desktop-nav" href="https://batchrouter.github.io/StartWiz/">StartWiz</a>
+  <!-- wiz:header -->
+  <header class="wiz-chrome wiz-header" data-wiz-product="copywiz">
+    <a class="wiz-skip" href="#main">Skip to content</a>
+    <nav class="wiz-frame wiz-nav" aria-label="Main navigation">
+      <a class="wiz-brand" href="./">
+        <img src="./assets/copywiz.svg" width="32" height="32" alt="">
+        <span>CopyWiz</span>
+      </a>
+      <div class="wiz-nav-links">
+        <a href="https://batchrouter.github.io/StartWiz/#downloads">Wiz tools</a>
+        <a href="./research.html">Docs</a>
         <a href="https://github.com/BatchRouter/CopyWiz">GitHub</a>
-        <a class="nav-download" href="#download">Download</a>
+        <a class="wiz-action" href="#download">Install</a>
       </div>
     </nav>
   </header>
+  <!-- /wiz:header -->
 
-  <main id="main">
+  <main id="main" tabindex="-1">
+    <nav class="shell product-nav" aria-label="On this page">
+      <a href="#terminal">Quick start</a>
+      <a href="#how-it-works">How it works</a>
+      <a href="#race">Benchmarks</a>
+      <a href="research.html">Research and methods</a>
+    </nav>
+
     <section class="hero shell" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow">Fast file copier</p>
-        <h1 id="hero-title">Copy at full speed<span>.</span></h1>
-        <p class="hero-description">Copy files and folders on Windows, macOS and Linux. CopyWiz adapts to your storage, verifies file contents on request and reports what it preserved.</p>
-        <div class="hero-actions"><a class="button" href="#download">Get CopyWiz</a><a href="#race">See the race</a></div>
-        <div class="os-row" aria-label="Runs on"><span>Windows</span><span>macOS</span><span>Linux</span></div>
+        <h1 id="hero-title">Copy your files. <em>Verify what arrived.</em></h1>
+        <p class="hero-description">CopyWiz adapts file and folder transfers to your storage. Ask it to check the copied bytes and read the report to see what the destination kept.</p>
+        <div class="hero-actions"><a class="button" href="#download">Install CopyWiz</a><a href="#terminal">Try a verified copy</a></div>
+        <p class="platform-note">Windows, macOS and Linux · Command line and library</p>
       </div>
 
-      <figure class="hero-demo" id="race" aria-label="Measured copy times">
+      <figure class="transfer-demo">
+        <div class="terminal-panel">
+          <p class="window-header" id="demo-label"><img src="assets/copywiz.svg" width="23" height="23" alt=""> Verified folder copy</p>
+          <div class="transfer-route" aria-label="Copy from Photos to Photos-verified">
+            <div><span>Source</span><code>Photos/</code></div>
+            <span class="route-arrow" aria-hidden="true">→</span>
+            <div><span>Destination</span><code>Photos-verified/</code></div>
+          </div>
+          <pre tabindex="0" role="region" aria-labelledby="demo-label"><code>cwz copy --verify ./Photos ./Photos-verified</code></pre>
+          <p class="verification-result"><span aria-hidden="true">✓</span> <code>verified: 3 files, 0 mismatches</code></p>
+        </div>
+        <figcaption>Output excerpt from CopyWiz 0.3.0 on Windows, copying a generated folder with three files.</figcaption>
+      </figure>
+    </section>
+
+    <section class="terminal-section" id="terminal" aria-labelledby="terminal-title">
+      <div class="terminal-layout shell">
+        <div><h2 id="terminal-title">Try a verified copy</h2><p>Run <code>cwz</code> or <code>copywiz</code> from the parent of an existing <code>Photos</code> folder. CopyWiz puts its contents in <code>Photos-verified</code>. Check the verified-file count in the last line.</p><a href="https://github.com/BatchRouter/CopyWiz#quick-start">More commands and a disposable demo</a></div>
+        <div class="terminal-panel"><p id="cli-example-label">PowerShell, Bash or zsh</p><pre tabindex="0" role="region" aria-labelledby="cli-example-label"><code>cwz copy --verify ./Photos ./Photos-verified
+cwz media .
+cwz --help</code></pre></div>
+      </div>
+    </section>
+
+    <section class="workflow shell" id="how-it-works" aria-labelledby="workflow-title">
+      <div class="workflow-intro"><h2 id="workflow-title">How it works</h2><p>File size, storage type and filesystem support guide the copy strategy. <a href="research.html#strategy">Read how the planner chooses</a>.</p></div>
+      <div class="feature-list">
+        <article class="feature"><div><h3>Storage detection</h3><p><code>cwz media</code> reports the detected storage type for each path. CopyWiz uses sequential transfers for large files when the route includes a rotating disk or unknown storage.</p></div></article>
+        <article class="feature"><div><h3>Clones and native copies</h3><p>CopyWiz tries a same-volume clone where the filesystem supports it. Other routes use native copy, a pre-sized buffered stream or parallel chunks where applicable.</p></div></article>
+        <article class="feature"><div><h3>Byte verification</h3><p>Add <code>--verify</code> to compare BLAKE3 hashes for regular files. CopyWiz reuses open handles when the copy strategy permits and reads back files when needed.</p></div></article>
+        <article class="feature"><div><h3>Copy reports</h3><p>Read the report for counts, failures and metadata limits. Use <code>--json</code> in scripts. Check the <a href="https://github.com/BatchRouter/CopyWiz#known-limits">preservation limits</a> for permissions, hard links and alternate data streams.</p></div></article>
+      </div>
+    </section>
+
+    <section class="proof shell" id="numbers" aria-labelledby="numbers-title">
+      <div class="proof-copy">
+        <h2 id="numbers-title">When storage changes the result</h2>
+        <p>CopyWiz and robocopy /MT:8 took about the same time for one movie between SSDs. Robocopy led on a small-file tree between SSDs, and CopyWiz led on the same tree when the destination was a hard drive.</p>
+        <p>These are time-to-exit measurements. The study also records a sampled post-exit flush and tracks incomplete output, including 961 files missed by xcopy on each small-file route.</p>
+        <p class="research-links"><a href="research.html">Read the research and method</a><a href="results/windows-baseline.csv" download>Download the baseline CSV</a></p>
+      </div>
+      <figure class="benchmark-chart" id="race" aria-label="Measured copy times">
         <div class="race">
-          <div class="window-header"><span><img src="assets/copywiz.svg" width="23" height="23" alt="">Copy race</span><span class="preview-label">Lower is faster</span></div>
-          <div class="race-tabs" role="tablist" aria-label="Choose a race">
+          <div class="window-header"><span><img src="assets/copywiz.svg" width="23" height="23" alt="">Windows copy benchmarks</span><span class="preview-label">Lower is faster</span></div>
+          <div class="race-tabs" role="tablist" aria-label="Choose a workload">
             <button type="button" role="tab" id="race-big" data-race="big" aria-controls="race-panel" aria-selected="true">One big file</button>
             <button type="button" role="tab" id="race-small" data-race="small" aria-controls="race-panel" aria-selected="false" tabindex="-1">18,573 small files</button>
             <button type="button" role="tab" id="race-hdd" data-race="hdd" aria-controls="race-panel" aria-selected="false" tabindex="-1">Small files → HDD</button>
@@ -78,42 +151,13 @@
       </figure>
     </section>
 
-    <section class="workflow shell" id="how-it-works" aria-labelledby="workflow-title">
-      <div class="workflow-intro"><h2 id="workflow-title">How it works</h2><p>File size, storage type and filesystem support guide the copy strategy. <a href="research.html#strategy">Read how the planner chooses</a>.</p></div>
-      <div class="feature-list">
-        <article class="feature"><span class="feature-icon result-icon" aria-hidden="true"></span><div><h3>Storage detection</h3><p><code>cwz media</code> reports the detected storage type for each path. CopyWiz uses sequential transfers for large files when the route includes a rotating disk or unknown storage.</p></div></article>
-        <article class="feature"><span class="feature-icon result-icon" aria-hidden="true"></span><div><h3>Clones and native copies</h3><p>CopyWiz tries a same-volume clone where the filesystem supports it. Other routes use native copy, a pre-sized buffered stream or parallel chunks where applicable.</p></div></article>
-        <article class="feature"><span class="feature-icon result-icon" aria-hidden="true"></span><div><h3>Byte verification</h3><p>Add <code>--verify</code> to compare BLAKE3 hashes for regular files. CopyWiz reuses open handles when the copy strategy permits and reads back files when needed.</p></div></article>
-        <article class="feature"><span class="feature-icon result-icon" aria-hidden="true"></span><div><h3>Copy reports</h3><p>Read the report for file counts, failures and metadata limits. Use <code>--json</code> for scripts. Permissions, links and alternate data streams depend on platform and copy path.</p></div></article>
-      </div>
-    </section>
-
-    <section class="proof shell" id="numbers" aria-labelledby="numbers-title">
-      <h2 id="numbers-title">Research and benchmarks</h2>
-      <div class="proof-grid">
-        <div class="stat"><strong>1.93 s</strong><p>CopyWiz on the 3.65 GB movie, SSD to SSD. robocopy /MT:8 took 1.94 s.</p></div>
-        <div class="stat"><strong>3.55 s</strong><p>CopyWiz on 18,573 files, SSD to SSD. robocopy /MT:8 led at 2.89 s.</p></div>
-        <div class="stat"><strong>28.44 s</strong><p>CopyWiz on the same small-file tree, SSD to HDD. robocopy /MT:8 took 42.19 s.</p></div>
-      </div>
-      <p class="honest">The HDD timings increase when the harness flushes large-file writes after the copy. The benchmark page records that distinction, why two xcopy rows are incomplete, and how to repeat the procedure with generated inputs.</p>
-      <p class="research-links"><a href="research.html">Read the research and method</a><a href="results/windows-baseline.csv" download>Download the baseline CSV</a></p>
-    </section>
-
-    <section class="terminal-section" id="terminal" aria-labelledby="terminal-title">
-      <div class="terminal-layout shell">
-        <div><h2 id="terminal-title">Quick start</h2><p>Run <code>copywiz</code> or <code>cwz</code> to copy the contents of a directory into a destination. Both names accept the same options.</p><a href="https://github.com/BatchRouter/CopyWiz#quick-start">Read all CLI examples</a></div>
-        <div class="terminal-panel"><p id="cli-example-label">Copy and verify</p><pre tabindex="0" role="region" aria-labelledby="cli-example-label"><code><span aria-hidden="true">PS&gt; </span>cwz copy --verify ".\Photos" ".\Photos-backup"
-<span aria-hidden="true">$ </span>cwz copy --verify ./Photos ./Photos-backup
-<span aria-hidden="true">$ </span>cwz media .
-<span aria-hidden="true">$ </span>cwz --help</code></pre></div>
-      </div>
-    </section>
-
     <section class="download-section" id="download" aria-labelledby="download-title">
       <div class="shell">
-        <div class="download-heading"><h2 id="download-title">Install CopyWiz</h2><p>The installers provide both command names. Native packages include the C library.</p></div>
-        <div class="terminal-panel" style="margin-bottom:1rem"><p id="install-command-label">PowerShell on Windows · shell on macOS and Linux</p><pre tabindex="0" role="region" aria-labelledby="install-command-label"><code><span aria-hidden="true">PS&gt; </span>irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
-<span aria-hidden="true">$ </span>curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh</code></pre></div>
+        <div class="download-heading"><h2 id="download-title">Install CopyWiz</h2><p>Install for your system and run <code>cwz --version</code> in a new terminal. Native packages and portable archives also include the C library and header.</p></div>
+        <div class="command-grid">
+          <div class="terminal-panel"><p id="install-windows-label">Windows · PowerShell 5.1+</p><pre tabindex="0" role="region" aria-labelledby="install-windows-label"><code>irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex</code></pre></div>
+          <div class="terminal-panel"><p id="install-unix-label">macOS and Linux · Terminal</p><pre tabindex="0" role="region" aria-labelledby="install-unix-label"><code>curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh</code></pre></div>
+        </div>
         <div class="download-grid">
           <article class="download-card">
             <h3>Windows</h3>
@@ -140,7 +184,7 @@
           </article>
           <article class="download-card">
             <h3>Linux</h3>
-            <p>Use the shell installer with curl, tar and sha256sum or shasum. DEB and RPM packages are available for the matching architecture.</p>
+            <p>The shell install needs curl, tar, install and sha256sum or shasum. It places both commands in <code>~/.local/bin</code> on macOS and Linux. DEB and RPM packages are available for the matching architecture.</p>
             <a class="download-primary" href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.deb">Debian and Ubuntu x64 <small>DEB</small></a>
             <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm">Fedora x64 <small>RPM</small></a>
             <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz">Portable x64 <small>TAR.GZ</small></a>
@@ -154,17 +198,45 @@
     </section>
 
     <aside class="companion shell" aria-labelledby="companion-title">
-      <div><h2 id="companion-title">The Wiz family</h2><p>See what fills your disk with SpaceWiz. Find any file by name with SearchWiz.</p></div>
-      <div class="release-links"><a href="https://batchrouter.github.io/StartWiz/">All tools on StartWiz <span aria-hidden="true">↗</span></a><a href="https://batchrouter.github.io/SpaceWiz/">SpaceWiz <span aria-hidden="true">↗</span></a><a href="https://batchrouter.github.io/SearchWiz/">SearchWiz <span aria-hidden="true">↗</span></a></div>
+      <div>
+        <h2 id="companion-title">The Wiz family</h2>
+        <p>Find a source folder with <a href="https://batchrouter.github.io/SearchWiz/">SearchWiz</a>, understand its size with <a href="https://batchrouter.github.io/SpaceWiz/">SpaceWiz</a>, archive it with <a href="https://batchrouter.github.io/ZipWiz/">ZipWiz</a> or use the tools from a local client with <a href="https://batchrouter.github.io/McpWiz/">McpWiz</a>.</p>
+        <p>Browse installers in <a href="https://batchrouter.github.io/StartWiz/">StartWiz</a> and find shared code and research in <a href="https://batchrouter.github.io/CoreWiz/">CoreWiz</a>.</p>
+      </div>
     </aside>
   </main>
 
-  <footer class="site-footer">
-    <div class="shell footer-layout">
-      <a class="brand" href="#top"><img src="assets/copywiz.svg" width="30" height="30" alt="">CopyWiz</a>
-      <div><a href="https://batchrouter.com">By BatchRouter</a><a href="https://github.com/BatchRouter/CopyWiz">Source on GitHub</a><a href="https://github.com/BatchRouter/CopyWiz/issues">Report an issue</a></div>
+  <!-- wiz:footer -->
+  <footer class="wiz-chrome wiz-footer" data-wiz-product="copywiz">
+    <div class="wiz-frame wiz-footer-inner">
+      <div class="wiz-footer-identity">
+        <a class="wiz-footer-home" href="https://batchrouter.github.io/StartWiz/#downloads">Wiz tools</a>
+        <p>Made by <a href="https://batchrouter.com">BatchRouter</a></p>
+      </div>
+      <div class="wiz-footer-nav">
+        <nav aria-label="Wiz projects">
+          <ul class="wiz-footer-list" role="list">
+            <li><a href="https://batchrouter.github.io/StartWiz/">StartWiz</a></li>
+            <li><a href="https://batchrouter.github.io/SpaceWiz/">SpaceWiz</a></li>
+            <li><a href="https://batchrouter.github.io/SearchWiz/">SearchWiz</a></li>
+            <li><a href="https://batchrouter.github.io/CopyWiz/" aria-current="page">CopyWiz</a></li>
+            <li><a href="https://batchrouter.github.io/ZipWiz/">ZipWiz</a></li>
+            <li><a href="https://batchrouter.github.io/McpWiz/">McpWiz</a></li>
+            <li><a href="https://batchrouter.github.io/CoreWiz/">CoreWiz</a></li>
+          </ul>
+        </nav>
+        <nav class="wiz-project-links" aria-label="Project links">
+          <ul class="wiz-footer-list" role="list">
+            <li><a href="https://github.com/BatchRouter/CopyWiz">Source</a></li>
+            <li><a href="https://github.com/BatchRouter/CopyWiz/issues">Report an issue</a></li>
+            <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/LICENSE-APACHE">License</a></li>
+            <li><a href="./sitemap.xml">Sitemap</a></li>
+          </ul>
+        </nav>
+      </div>
     </div>
   </footer>
+  <!-- /wiz:footer -->
   <script src="assets/site.js"></script>
 </body>
 </html>
