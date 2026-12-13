@@ -217,6 +217,20 @@
         <li><strong>SSD → SSD:</strong> the "on disk" times swung with the server's other disk traffic. CopyWiz 0.3 reached 14.2 s on the same route.</li>
         <li><strong>macOS:</strong> <code>cp</code> there is the BSD tool, not GNU <code>cp</code>, and APFS can clone. See the macOS rows above.</li>
       </ul>
+      <h3 id="linux-network">Linux to a NAS over the network</h3>
+      <p>A Linux client copied the Nushell source tree (1,925 files) to and from the same NAS over SMB 3.1.1. The client was a 3-vCPU Linux 5.15 virtual machine on the home network. The NAS host was under heavy load, and rsync was not installed on the client. Medians of two rounds; every copy was checked.</p>
+      <div class="research-table" tabindex="0" role="region" aria-label="Linux network copy medians">
+        <table>
+          <caption>Seconds until the copy finished.</caption>
+          <thead><tr><th scope="col">Route</th><th scope="col">CopyWiz 0.4</th><th scope="col">CopyWiz 0.3</th><th scope="col">tar pipe</th><th scope="col">cp -a</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Local disk → NAS</th><td><strong>42.1</strong></td><td>129.1</td><td>293.9</td><td>288.0</td></tr>
+            <tr><th scope="row">NAS → local disk</th><td><strong>4.5</strong></td><td>5.2</td><td>46.6</td><td>61.8</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Over SMB every file costs network round trips. <code>cp</code> and <code>tar</code> wait for them one file at a time, while CopyWiz keeps many files in flight. That made CopyWiz about 7 times faster to the NAS and 10–14 times faster from it.</p>
+      <p class="research-links"><a href="results/linux-network.csv" download>Download the Linux network CSV</a></p>
       <p class="research-links"><a href="results/linux-server.csv" download>Download the Linux server CSV</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/bench/linux_route_bench.py">Read the Linux route script</a></p>
       <p class="research-links"><a href="results/cross-os-ci.csv" download>Download the cross-OS CSV</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/.github/workflows/bench.yml">Read the workflow</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/bench/ci_bench.py">Read the race script</a></p>
     </section>

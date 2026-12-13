@@ -1,0 +1,9 @@
+host,route,workload,files,tool,median_exit_s,median_synced_s,rounds_ok,rounds_failed,note
+"Linux 5.15 x86_64 VM, 3 vCPUs; SMB 3.1.1 share on a mergerfs NAS",local-to-nas,Nushell source tree,1925,cwz-0.3,129.14,129.15,2,0,NAS host under heavy load; rsync not installed on the client
+"Linux 5.15 x86_64 VM, 3 vCPUs; SMB 3.1.1 share on a mergerfs NAS",local-to-nas,Nushell source tree,1925,tar pipe,293.90,293.90,2,0,NAS host under heavy load; rsync not installed on the client
+"Linux 5.15 x86_64 VM, 3 vCPUs; SMB 3.1.1 share on a mergerfs NAS",local-to-nas,Nushell source tree,1925,cwz-0.4,42.11,42.12,2,0,NAS host under heavy load; rsync not installed on the client
+"Linux 5.15 x86_64 VM, 3 vCPUs; SMB 3.1.1 share on a mergerfs NAS",local-to-nas,Nushell source tree,1925,cp -a,287.95,287.95,2,0,NAS host under heavy load; rsync not installed on the client
+"Linux 5.15 x86_64 VM, 3 vCPUs; SMB 3.1.1 share on a mergerfs NAS",nas-to-local,Nushell source tree,1925,cwz-0.3,5.21,5.29,2,0,NAS host under heavy load; rsync not installed on the client
+"Linux 5.15 x86_64 VM, 3 vCPUs; SMB 3.1.1 share on a mergerfs NAS",nas-to-local,Nushell source tree,1925,tar pipe,46.57,46.91,2,0,NAS host under heavy load; rsync not installed on the client
+"Linux 5.15 x86_64 VM, 3 vCPUs; SMB 3.1.1 share on a mergerfs NAS",nas-to-local,Nushell source tree,1925,cwz-0.4,4.49,4.57,2,0,NAS host under heavy load; rsync not installed on the client
+"Linux 5.15 x86_64 VM, 3 vCPUs; SMB 3.1.1 share on a mergerfs NAS",nas-to-local,Nushell source tree,1925,cp -a,61.82,61.89,2,0,NAS host under heavy load; rsync not installed on the client
