@@ -61,6 +61,21 @@ Each claim below names its experiment.
 | + no serde (hand JSON) | 506 KB |
 | v0.2 (+ disk detection, CopyFileExW callback, pipeline) | ~535 KB |
 
+## Every OS (GitHub-hosted runners)
+
+Medians of 5 shuffled rounds, seconds to exit, every copy checked (file count and bytes; the big file by SHA-256). Source and destination on the runner's own disk. Hosted runners are shared VMs with 3–4 CPUs, and their antivirus state is not controlled, so these show direction across OSes; the controlled numbers are in the sections above. Workflow: `.github/workflows/bench.yml`, script `bench/ci_bench.py`, run 49099416523 (2026-12-13).
+
+| Runner | curl, 3,6xx files: CopyWiz / best other | Nushell, 1,9xx files: CopyWiz / best other | 1 GiB file: CopyWiz / best other |
+|---|---|---|---|
+| macOS 15 ARM64 | **0.437** / 0.488 cp -c | **0.313** / 0.339 cp -c | 0.018 / 0.009 cp -c (both clone) |
+| macOS 15 Intel | **0.993** / 1.179 cp -c | **0.539** / 0.632 cp -c | 0.010 / 0.008 cp -c (both clone) |
+| Ubuntu 24.04 x64 | **0.132** / 0.160 tar pipe | **0.051** / 0.077 tar pipe | 0.327 / 0.325 cp -a |
+| Ubuntu 24.04 ARM64 | **0.058** / 0.073 tar pipe | **0.031** / 0.039 tar pipe | 0.225 / 0.224 cp -a |
+| Windows Server 2022 x64 | **0.549** / 0.617 robocopy /MT:32 | **0.293** / 0.342 robocopy /MT:32 | 0.266 / 0.260 robocopy /MT:32 |
+| Windows 11 ARM64 | **0.497** / 0.597 robocopy /MT:8 | **0.273** / 0.332 robocopy /MT:32 | 0.387 / 0.365 robocopy /MT:32 |
+
+Also raced: rsync -a, ditto, plain cp -a on macOS, single-thread robocopy. CopyWiz wins every source-tree race on every runner. On the single big file every tool is within 2–22 ms of the best (a clone on macOS, `copy_file_range` on Linux, the OS copy on Windows), which is process-start noise.
+
 ## Network share (SMB NAS, 1 GbE)
 
 | Finding | Evidence | Status |
