@@ -17,7 +17,7 @@ The HDD and NAS report discusses these third-party studies of file transfer on r
 
 | Paper | Contribution |
 | --- | --- |
-| [Falcon · IEEE TPDS, 2023](https://doi.org/10.1109/TPDS.2023.3282872) | Arifuzzaman, Bockelman, Basney and Arslan tune transfer parallelism online to balance throughput, overhead and fairness. The earlier SC21 Falcon paper is available as [public full text](https://par.nsf.gov/servlets/purl/10283067). |
+| [Falcon · IEEE TPDS, 2023](https://doi.org/10.1109/TPDS.2023.3282872) | Arifuzzaman, Bockelman, Basney and Arslan tune transfer parallelism online to balance throughput, overhead and fairness. The earlier conference version is [Online Optimization of File Transfers in High-Speed Networks, SC21](https://doi.org/10.1145/3458817.3476208). |
 | [Marlin · ACM ICS, 2023](https://doi.org/10.1145/3577193.3593722) | Arifuzzaman and Arslan tune read, network and write parallelism separately. The manuscript is available as [public full text](https://par.nsf.gov/servlets/purl/10514952). |
 
 The separate 2025 AutoMDT follow-up is [Modular Architecture for High-Performance and Low Overhead Data Transfers](https://doi.org/10.1145/3731599.3767446).
