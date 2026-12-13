@@ -1,6 +1,8 @@
 # CopyWiz research
 
-CopyWiz uses different copy strategies for one large file and for trees of small files. The project notes document the ideas investigated. The experiment log and data record the measurements used to choose defaults.
+[CopyWiz](../README.md) / Research
+
+The engineering notes explain which transfer techniques CopyWiz evaluated and why it chooses different paths for large files and small-file trees. To compare the historical Windows results or reproduce the benchmark method, go directly to the [results table](https://batchrouter.github.io/CopyWiz/research.html#benchmark-results) or the [harness instructions](https://batchrouter.github.io/CopyWiz/research.html#reproduce).
 
 ## Project notes
 
@@ -24,6 +26,6 @@ The separate 2025 AutoMDT follow-up is [Modular Architecture for High-Performanc
 
 ## CopyWiz measurements
 
-Historical local results cover Windows copy trials and include workload, route, timing method and incomplete-output labels. The benchmark page describes the hardware, verification, limitations and a reproduction procedure with generated inputs. [Experiment log](../FINDINGS.md) · [Baseline CSV](../site/results/windows-baseline.csv) · [Benchmark method and reproduction](https://batchrouter.github.io/CopyWiz/research.html) · [Benchmark harness](../bench/bench.py)
+The baseline CSV transcribes published medians and records the workload, storage route, timing metric and incomplete output. The original source fixtures and individual SQLite observations were local to the trials. The harness guide uses fresh generated inputs with similar workload shapes. [Experiment log](../FINDINGS.md) · [Baseline CSV](../site/results/windows-baseline.csv) · [Benchmark harness](../bench/bench.py)
 
 Read the [CopyWiz collection in CoreWiz](https://github.com/BatchRouter/CoreWiz/tree/main/research/copywiz) for the corresponding study, evidence and sources in the suite research archive. [Download the CopyWiz study (PDF)](https://raw.githubusercontent.com/BatchRouter/CoreWiz/main/research/copywiz/copywiz-file-copy-study.pdf)
