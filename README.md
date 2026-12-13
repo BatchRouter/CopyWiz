@@ -136,6 +136,8 @@ Hosted runners are shared virtual machines, so treat these as direction across o
 
 The load makes these indicative. [Linux server CSV](site/results/linux-server.csv)
 
+**Linux to a NAS over SMB.** A Linux client copied 1,925 files to and from the same NAS. CopyWiz took **42 s** to the NAS against 288 s for `cp -a` and 294 s for a tar pipe. From the NAS it took **4.5 s** against 62 s and 47 s. Medians of two; the NAS host was under heavy load. [Linux network CSV](site/results/linux-network.csv)
+
 The published CSV captures the available medians. The research page describes the output checks and how to rerun the method with freshly generated files of similar shapes. The original fixtures and per-run SQLite databases were local to the trials. [Research and reproducibility](https://batchrouter.github.io/CopyWiz/research.html) · [Windows CSV](site/results/windows-baseline.csv) · [Cross-OS CSV](site/results/cross-os-ci.csv) · [Findings](FINDINGS.md) · [Harness](bench/bench.py)
 
 Read the four development reports and their cited papers in the [CopyWiz research index](research/README.md). The [CoreWiz research collection](https://github.com/BatchRouter/CoreWiz/tree/main/research/copywiz) includes the suite's CopyWiz study and evidence.
