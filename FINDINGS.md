@@ -61,6 +61,15 @@ Each claim below names its experiment.
 | + no serde (hand JSON) | 506 KB |
 | v0.2 (+ disk detection, CopyFileExW callback, pipeline) | ~535 KB |
 
+## Network share (SMB NAS, 1 GbE)
+
+| Finding | Evidence | Status |
+|---|---|---|
+| **1,925 files (Nushell source, 12.2 MB) SSD→NAS, runs without a stall:** CopyWiz -j 8/16/32 8.8–10.5 s (4.6–5.4 ms per file), -j 64 11.5–13.6 s; robocopy /MT:32 14.1–16.0 s (7.3–8.3 ms), /MT:64 14.1–14.9 s. CopyWiz is about 35–40% faster | `bench/nas_sweep.ps1`, 2026-12-13, 2 rounds, shuffled | measured |
+| Every tool sometimes takes 120–150 s for the same copy (both robocopy /MT:8 runs, CopyWiz -j 8/16/32 once each). Runs are either ~10 s or ~130 s, nothing between, which points at the NAS rather than the copier | same | measured; cause unknown (NAS side) |
+| The old 56 ms per file (v0.1, 18,573 files, 24 threads) is no longer seen: now 4.6–7 ms per file. Windows 24H2's SMB per-file slowdown against Samba servers was fixed in early 2026 (see `research/defender_and_smb_small_files.md`), which may explain it | same | measured now; the cause of the old number is unverified |
+| The share marks files whose names start with a dot as Hidden (Samba "hide dot files"). All 1,925 files arrive; a listing without hidden files shows 1,893 | `Get-ChildItem -Force` | verified |
+
 ## Linux (WSL2, ext4 on the WSL virtual disk)
 
 | Finding | Evidence | Status |
