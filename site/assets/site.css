@@ -194,6 +194,7 @@ h2 { font-size: clamp(2.3rem, 4.35vw, 3.9rem); letter-spacing: -.055em; }
 .research-title { max-width: 57rem; }
 .research h1 { font-size: clamp(2.6rem, 7vw, 5.2rem); letter-spacing: -.06em; }
 .research h2 { font-size: clamp(1.9rem, 4vw, 3rem); letter-spacing: -.04em; }
+.research h3 { margin-top: 1.5rem; }
 .research section { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--line); }
 .research p, .research-list { max-width: 72ch; color: var(--muted); margin-top: 1rem; }
 .research-list { padding-left: 1.4rem; }
