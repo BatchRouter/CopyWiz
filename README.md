@@ -126,6 +126,16 @@ Hosted runners are shared virtual machines, so treat these as direction across o
 - **Where robocopy leads:** between SSDs on small files. Tests trace that gap to how Windows Defender treats each copying program, not to the copy calls; the [findings](FINDINGS.md) have the details.
 - **Linux on ext4 (WSL2):** CopyWiz copied the project in 0.80 s, against 2.94 s for rsync and 3.51 s for `cp -a`.
 
+**Linux on real hardware.** A busy home server (load average 17–24 on 12 threads, NVMe SSD and SATA HDD, both ext4) copied the same 18,573-file project. Medians of three, in seconds, done / on disk:
+
+| Route | CopyWiz 0.4 | cp -a | rsync -a | tar pipe |
+| --- | ---: | ---: | ---: | ---: |
+| SSD → SSD | **2.71** / 21.5 | 14.89 / 28.5 | 8.60 / **18.9** | 8.39 / 25.1 |
+| SSD → HDD | **1.62** / **6.9** | 5.29 / 9.3 | 7.01 / 12.0 | 6.72 / 11.2 |
+| HDD → SSD | 8.06 / **16.1** | **7.28** / 23.6 | 9.67 / 22.0 | 9.09 / 19.3 |
+
+The load makes these indicative. [Linux server CSV](site/results/linux-server.csv)
+
 The published CSV captures the available medians. The research page describes the output checks and how to rerun the method with freshly generated files of similar shapes. The original fixtures and per-run SQLite databases were local to the trials. [Research and reproducibility](https://batchrouter.github.io/CopyWiz/research.html) · [Windows CSV](site/results/windows-baseline.csv) · [Cross-OS CSV](site/results/cross-os-ci.csv) · [Findings](FINDINGS.md) · [Harness](bench/bench.py)
 
 Read the four development reports and their cited papers in the [CopyWiz research index](research/README.md). The [CoreWiz research collection](https://github.com/BatchRouter/CoreWiz/tree/main/research/copywiz) includes the suite's CopyWiz study and evidence.
