@@ -4,31 +4,85 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17130e">
-  <title>CopyWiz Research and Benchmarks</title>
-  <meta name="description" content="Read how CopyWiz chooses a file copy strategy, inspect the Windows baseline, and reproduce the benchmarking method.">
-  <link rel="canonical" href="https://batchrouter.github.io/CopyWiz/research.html">
   <link rel="icon" type="image/svg+xml" href="assets/copywiz.svg">
   <link rel="stylesheet" href="assets/site.css">
+  <!-- wiz:assets -->
+  <link rel="stylesheet" href="./assets/wiz-shell.css">
+  <!-- /wiz:assets -->
+  <!-- wiz:seo -->
+  <title>File Copy Research and Windows Benchmarks | CopyWiz</title>
+  <meta name="description" content="Compare CopyWiz, Robocopy and Xcopy on Windows. Read how the copy planner chooses a strategy and reproduce the file copy benchmark.">
+  <link rel="canonical" href="https://batchrouter.github.io/CopyWiz/research.html">
+  <meta name="robots" content="max-image-preview:large">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="CopyWiz">
+  <meta property="og:title" content="File Copy Research and Windows Benchmarks | CopyWiz">
+  <meta property="og:description" content="Compare CopyWiz, Robocopy and Xcopy on Windows. Read how the copy planner chooses a strategy and reproduce the file copy benchmark.">
+  <meta property="og:url" content="https://batchrouter.github.io/CopyWiz/research.html">
+  <meta property="og:image" content="https://batchrouter.github.io/CopyWiz/assets/social-card.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="CopyWiz transfer summary showing three example files verified with zero mismatches.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="File Copy Research and Windows Benchmarks | CopyWiz">
+  <meta name="twitter:description" content="Compare CopyWiz, Robocopy and Xcopy on Windows. Read how the copy planner chooses a strategy and reproduce the file copy benchmark.">
+  <meta name="twitter:image" content="https://batchrouter.github.io/CopyWiz/assets/social-card.png">
+  <meta name="twitter:image:alt" content="CopyWiz transfer summary showing three example files verified with zero mismatches.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "url": "https://batchrouter.github.io/CopyWiz/research.html",
+    "description": "Compare CopyWiz, Robocopy and Xcopy on Windows. Read how the copy planner chooses a strategy and reproduce the file copy benchmark.",
+    "publisher": {
+      "@type": "Organization",
+      "name": "BatchRouter",
+      "url": "https://batchrouter.com/"
+    },
+    "headline": "File Copy Research and Windows Benchmarks",
+    "mainEntityOfPage": "https://batchrouter.github.io/CopyWiz/research.html"
+  }
+  </script>
+  <!-- /wiz:seo -->
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <nav class="shell nav" aria-label="Main navigation">
-      <a class="brand" href="./"><img src="assets/copywiz.svg" width="36" height="36" alt="">CopyWiz</a>
-      <div class="nav-links">
-        <a class="desktop-nav" href="#development">Development</a>
-        <a class="desktop-nav" href="#benchmark-results">Results</a>
-        <a href="#reproduce">Reproduce</a>
-        <a class="nav-download" href="./#download">Download</a>
+  <!-- wiz:header -->
+  <header class="wiz-chrome wiz-header" data-wiz-product="copywiz">
+    <a class="wiz-skip" href="#main">Skip to content</a>
+    <nav class="wiz-frame wiz-nav" aria-label="Main navigation">
+      <a class="wiz-brand" href="./">
+        <img src="./assets/copywiz.svg" width="32" height="32" alt="">
+        <span>CopyWiz</span>
+      </a>
+      <div class="wiz-nav-links">
+        <a href="https://batchrouter.github.io/StartWiz/#downloads">Wiz tools</a>
+        <a href="./research.html">Docs</a>
+        <a href="https://github.com/BatchRouter/CopyWiz">GitHub</a>
+        <a class="wiz-action" href="./#download">Install</a>
       </div>
     </nav>
   </header>
-  <main class="shell research" id="main">
+  <!-- /wiz:header -->
+  <main class="shell research" id="main" tabindex="-1">
     <header class="research-title">
+      <p class="breadcrumb"><a href="./">CopyWiz</a> <span aria-hidden="true">/</span> Research and benchmarks</p>
       <h1>Research and benchmarks</h1>
       <p>Copying one large file and copying a tree of small files spend time in different places. The Windows trials show how allocation, open handles, concurrency and the destination device shaped CopyWiz.</p>
-      <p class="research-links"><a href="#strategy">Copy strategies</a><a href="#papers">Papers and notes</a><a href="#benchmark-results">Windows results</a><a href="#reproduce">Run the harness</a><a href="results/windows-baseline.csv" download>Download the baseline CSV</a></p>
+      <nav class="product-nav study-nav" aria-label="On this page">
+        <a href="#development">Development</a><a href="#strategy">Copy strategies</a><a href="#papers">Papers and notes</a><a href="#benchmark-results">Windows results</a><a href="#reproduce">Run the harness</a>
+      </nav>
     </header>
+
+    <aside class="study-summary" aria-labelledby="takeaways-title">
+      <h2 id="takeaways-title">What the trials found</h2>
+      <div class="study-grid">
+        <div><strong>One large file</strong><p>CopyWiz and robocopy /MT:8 were about even between SSDs.</p></div>
+        <div><strong>18,573 small files</strong><p>Robocopy /MT:8 led between SSDs. CopyWiz led from SSD to HDD.</p></div>
+        <div><strong>Timing and verification</strong><p>Post-exit flushing changed the HDD times. The harness also checked completeness and contents.</p></div>
+      </div>
+      <p class="research-links"><a href="#benchmark-results">See the measured results</a><a href="results/windows-baseline.csv" download>Download the baseline CSV</a></p>
+    </aside>
 
     <section id="development" aria-labelledby="development-title">
       <h2 id="development-title">How CopyWiz was developed</h2>
@@ -67,6 +121,7 @@
       <ul class="research-list">
         <li>Arifuzzaman, Bockelman, Basney and Arslan tune parallelism online to balance network throughput, overhead and fairness. <a href="https://doi.org/10.1109/TPDS.2023.3282872">Falcon, IEEE TPDS 2023</a> · <a href="https://doi.org/10.1145/3458817.3476208">Earlier SC21 paper</a></li>
         <li>Arifuzzaman and Arslan separate read, network and write parallelism so each stage can be tuned independently. <a href="https://doi.org/10.1145/3577193.3593722">Marlin, ACM ICS 2023</a> · <a href="https://par.nsf.gov/servlets/purl/10514952">Public manuscript</a></li>
+        <li>See the later <a href="https://doi.org/10.1145/3731599.3767446">AutoMDT paper, ACM SC Workshops 2025</a> for a modular network transfer architecture.</li>
       </ul>
       <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz/tree/main/research">CopyWiz research index</a><a href="https://github.com/BatchRouter/CoreWiz/tree/main/research/copywiz">CopyWiz collection in CoreWiz</a><a href="https://raw.githubusercontent.com/BatchRouter/CoreWiz/main/research/copywiz/copywiz-file-copy-study.pdf">Download the CopyWiz study (PDF)</a></p>
     </section>
@@ -74,6 +129,7 @@
     <section id="benchmark-results" aria-labelledby="benchmark-title">
       <h2 id="benchmark-title">Windows benchmark results</h2>
       <p>These are historical trials on Windows 11 with a Ryzen 5 3600, 32 GB RAM, NVMe SSD, Seagate SATA HDD and Defender real-time protection on. Each figure is the median of three rounds with cold-source-cache preparation. The timed interval ends when the copy process exits.</p>
+      <p class="table-hint">Scroll the table horizontally for every result.</p>
       <div class="research-table" tabindex="0" role="region" aria-label="Windows benchmark medians by workload and copy tool">
         <table>
           <caption>Process-exit seconds. Incomplete copies missed 961 files.</caption>
@@ -92,13 +148,13 @@
         <li>File paths and sizes are checked against the manifest and regular file contents are checked using SHA-256. The harness records metadata checks separately. A tool can exit successfully with an incomplete result, as xcopy did for the project's long paths.</li>
         <li>The HDD movie timings ranged from 16 to 235 s across three rounds and yielded no stable ordering. A separate warm Defender probe measured different scanning CPU time across programs. The share of the cold small-file gap attributable to that effect remains unquantified.</li>
       </ul>
-      <p>The CSV transcribes published medians from the original README, race chart and experiment log. Original fixtures and individual SQLite observations were local and are absent from this repository. These figures describe historical Windows builds. Linux and macOS have correctness CI and the published set contains no comparable speed measurements.</p>
+      <p>The CSV transcribes published medians from the original README, race chart and experiment log. Original fixtures and individual SQLite observations were local and are absent from this repository. These figures describe historical Windows builds. Linux and macOS coverage consists of correctness CI.</p>
       <p class="research-links"><a href="results/windows-baseline.csv" download>Download CSV</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/FINDINGS.md">Read the findings</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/bench/bench.py">Read the harness</a></p>
     </section>
 
     <section id="reproduce" aria-labelledby="reproduce-title">
       <h2 id="reproduce-title">Reproduce the method</h2>
-      <p>On Windows, install CopyWiz and Python 3.12 or later, then open PowerShell in a clone of the CopyWiz repository. The example uses an SSD for both source and destination and needs at least 12 GiB free. If your temporary directory is on a different drive, choose the intended drive in <code>$benchRoot</code> and label the route accordingly. The harness requires a scratch path containing <code>copywiz-bench</code> because it recreates its destination between runs. The built-in generator makes a 20,000-file small workload and two 2 GiB files. It generates fresh content with similar workload shapes and records each source hash.</p>
+      <p>On Windows, install CopyWiz and Python 3.12 or later, then open PowerShell in a clone of the CopyWiz repository. The example uses an SSD for both source and destination and needs at least 12 GiB free. If your temporary directory is on a different drive, choose the intended drive in <code>$benchRoot</code> and label the route accordingly. The harness requires a scratch path containing <code>copywiz-bench</code> because it recreates its destination between runs. The generator creates a 20,000-file tree and two 2 GiB files, and records the source hashes. These are fresh workloads with shapes similar to the historical tests.</p>
       <div class="terminal-panel">
         <p id="repro-label">Windows PowerShell</p>
         <pre tabindex="0" role="region" aria-labelledby="repro-label"><code>py -3 --version
@@ -116,11 +172,36 @@ py -3 bench/bench.py report --campaign public --db $benchDb --out (Join-Path $be
       <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz#install">Install CopyWiz and check the version</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/bench/bench.py">Harness commands and output schema</a></p>
     </section>
   </main>
-  <footer class="site-footer">
-    <div class="shell footer-layout">
-      <a class="brand" href="./"><img src="assets/copywiz.svg" width="30" height="30" alt="">CopyWiz</a>
-      <div><a href="https://batchrouter.github.io/StartWiz/">Wiz family</a><a href="https://github.com/BatchRouter/CopyWiz">Source on GitHub</a></div>
+  <!-- wiz:footer -->
+  <footer class="wiz-chrome wiz-footer" data-wiz-product="copywiz">
+    <div class="wiz-frame wiz-footer-inner">
+      <div class="wiz-footer-identity">
+        <a class="wiz-footer-home" href="https://batchrouter.github.io/StartWiz/#downloads">Wiz tools</a>
+        <p>Made by <a href="https://batchrouter.com">BatchRouter</a></p>
+      </div>
+      <div class="wiz-footer-nav">
+        <nav aria-label="Wiz projects">
+          <ul class="wiz-footer-list" role="list">
+            <li><a href="https://batchrouter.github.io/StartWiz/">StartWiz</a></li>
+            <li><a href="https://batchrouter.github.io/SpaceWiz/">SpaceWiz</a></li>
+            <li><a href="https://batchrouter.github.io/SearchWiz/">SearchWiz</a></li>
+            <li><a href="https://batchrouter.github.io/CopyWiz/">CopyWiz</a></li>
+            <li><a href="https://batchrouter.github.io/ZipWiz/">ZipWiz</a></li>
+            <li><a href="https://batchrouter.github.io/McpWiz/">McpWiz</a></li>
+            <li><a href="https://batchrouter.github.io/CoreWiz/">CoreWiz</a></li>
+          </ul>
+        </nav>
+        <nav class="wiz-project-links" aria-label="Project links">
+          <ul class="wiz-footer-list" role="list">
+            <li><a href="https://github.com/BatchRouter/CopyWiz">Source</a></li>
+            <li><a href="https://github.com/BatchRouter/CopyWiz/issues">Report an issue</a></li>
+            <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/LICENSE-APACHE">License</a></li>
+            <li><a href="./sitemap.xml">Sitemap</a></li>
+          </ul>
+        </nav>
+      </div>
     </div>
   </footer>
+  <!-- /wiz:footer -->
 </body>
 </html>
