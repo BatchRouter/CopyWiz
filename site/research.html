@@ -27,7 +27,7 @@
     <header class="research-title">
       <h1>Research and benchmarks</h1>
       <p>Copying one large file and copying a tree of small files spend time in different places. The Windows trials show how allocation, open handles, concurrency and the destination device shaped CopyWiz.</p>
-      <p class="research-links"><a href="#strategy">Copy strategies</a><a href="#benchmark-results">Windows results</a><a href="#reproduce">Run the harness</a><a href="results/windows-baseline.csv" download>Download the baseline CSV</a></p>
+      <p class="research-links"><a href="#strategy">Copy strategies</a><a href="#papers">Papers and notes</a><a href="#benchmark-results">Windows results</a><a href="#reproduce">Run the harness</a><a href="results/windows-baseline.csv" download>Download the baseline CSV</a></p>
     </header>
 
     <section id="development" aria-labelledby="development-title">
@@ -38,7 +38,7 @@
         <li><strong>Bound concurrent work.</strong> The cold small-file sweep measured 3.8 s with four workers, about 3.5 s with eight or sixteen, and 13.7 s with 32. The ordinary local worker count uses roughly two-thirds of logical CPUs, bounded at 4–12. A network route starts at 16. The optional adaptive controller is experimental.</li>
         <li><strong>Keep large rotating-disk copies sequential.</strong> For one 3.65 GB movie, interleaved chunks were slower than sequential copying on the measured Windows routes. The planner uses a sequential path for large Windows copies and when a non-Windows route contains rotational or unknown storage. Non-Windows SSD and network chunking is a platform policy awaiting comparable measurement.</li>
       </ol>
-      <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz/blob/main/FINDINGS.md">Experiment log</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/windows_copy_speed.md">Windows research</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/windows_gap_deep_dive.md">Windows copy analysis</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/linux_macos_copy_speed.md">Linux and macOS research</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/hdd_nas_algorithms.md">HDD and NAS research</a></p>
+      <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz/blob/main/FINDINGS.md">Experiment log</a></p>
     </section>
 
     <section id="strategy" aria-labelledby="strategy-title">
@@ -51,6 +51,24 @@
         <div><dt>Parallel chunks</dt><dd>Eligible large files on non-Windows SSD or network routes can use independent positional reads and writes. The default chunking threshold is 64 MiB. The planner avoids that path for large transfers involving rotational or unknown storage.</dd></div>
       </dl>
       <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz/blob/main/crates/copywiz-core/src/plan.rs">Strategy planner</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/crates/copywiz-core/src/io.rs">Platform copy implementations</a></p>
+    </section>
+
+    <section id="papers" aria-labelledby="papers-title">
+      <h2 id="papers-title">Papers and project notes</h2>
+      <h3>CopyWiz development notes</h3>
+      <ul class="research-list">
+        <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/windows_copy_speed.md">Windows copy APIs and performance</a> covers native copy, pre-allocation and metadata overhead.</li>
+        <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/windows_gap_deep_dive.md">Windows small-file analysis</a> documents evidence and hypotheses about the gap with robocopy.</li>
+        <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/linux_macos_copy_speed.md">Linux and macOS copy research</a> covers clones, native copy APIs and file I/O strategies.</li>
+        <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/hdd_nas_algorithms.md">HDD and NAS transfer research</a> covers small-file latency, interleaving, SMB and concurrency.</li>
+      </ul>
+      <h3>Published papers</h3>
+      <p>These third-party studies examine file transfer across research networks. Their results describe the authors’ systems and workloads. <a href="#benchmark-results">CopyWiz’s Windows experiments and data</a> are below.</p>
+      <ul class="research-list">
+        <li>Arifuzzaman, Bockelman, Basney and Arslan tune parallelism online to balance network throughput, overhead and fairness. <a href="https://doi.org/10.1109/TPDS.2023.3282872">Falcon, IEEE TPDS 2023</a> · <a href="https://doi.org/10.1145/3458817.3476208">Earlier SC21 paper</a></li>
+        <li>Arifuzzaman and Arslan separate read, network and write parallelism so each stage can be tuned independently. <a href="https://doi.org/10.1145/3577193.3593722">Marlin, ACM ICS 2023</a> · <a href="https://par.nsf.gov/servlets/purl/10514952">Public manuscript</a></li>
+      </ul>
+      <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz/tree/main/research">CopyWiz research index</a><a href="https://github.com/BatchRouter/CoreWiz/tree/main/research/copywiz">CopyWiz collection in CoreWiz</a><a href="https://raw.githubusercontent.com/BatchRouter/CoreWiz/main/research/copywiz/copywiz-file-copy-study.pdf">Download the CopyWiz study (PDF)</a></p>
     </section>
 
     <section id="benchmark-results" aria-labelledby="benchmark-title">
