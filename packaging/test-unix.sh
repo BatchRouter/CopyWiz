@@ -86,8 +86,19 @@ case "$platform" in
         ;;
     macos-*)
         mkdir "$work/mount"
-        hdiutil attach -nobrowse -readonly -mountpoint "$work/mount" "$dist/copywiz-$platform.dmg"
-        mounted="$work/mount"
+        # Hosted macOS runners sometimes refuse the first attach with
+        # "Resource temporarily unavailable"; retry before failing.
+        for attempt in 1 2 3 4 5; do
+            if hdiutil attach -nobrowse -readonly -mountpoint "$work/mount" "$dist/copywiz-$platform.dmg"; then
+                mounted="$work/mount"
+                break
+            fi
+            if (( attempt == 5 )); then
+                printf 'Could not mount the CopyWiz image after %d attempts.\n' "$attempt" >&2
+                exit 1
+            fi
+            sleep $((attempt * 3))
+        done
         cmp "$dist/copywiz-$platform.pkg" "$mounted/CopyWiz.pkg"
         sudo installer -pkg "$mounted/CopyWiz.pkg" -target /
         check_commands /usr/local/bin

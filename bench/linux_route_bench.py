@@ -38,6 +38,12 @@ def safe_rmtree(p: Path):
     if "cwz-bench" not in str(p) and "zipline-bench" not in str(p):
         sys.exit(f"refusing to delete {p}: not inside a cwz-bench or zipline-bench folder")
     shutil.rmtree(p, ignore_errors=True)
+    if p.exists():
+        # Some SMB servers refuse to delete files they hide (for example Samba's "hide dot
+        # files"); move the leftover aside so the next trial starts with an empty folder.
+        aside = p.with_name(f"trash-{time.time_ns()}")
+        p.rename(aside)
+        print(f"  (could not fully delete {p}; moved it to {aside})", flush=True)
 
 
 def commands(tools):
