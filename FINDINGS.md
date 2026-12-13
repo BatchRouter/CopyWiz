@@ -61,6 +61,14 @@ Each claim below names its experiment.
 | + no serde (hand JSON) | 506 KB |
 | v0.2 (+ disk detection, CopyFileExW callback, pipeline) | ~535 KB |
 
+## Linux (WSL2, ext4 on the WSL virtual disk)
+
+| Finding | Evidence | Status |
+|---|---|---|
+| **18,573 files, ext4 → ext4, warm cache, medians of 3:** CopyWiz 0.3.0 auto 0.80 s (-j16 0.73, -j4 0.89); rsync -a 2.94; tar pipe 3.01; cp -a 3.51 (2.66–24.3). Including `sync` afterwards: CopyWiz 8.9 s (-j16 7.6), tar pipe 12.6, rsync 13.7, cp -a 15.2. All copies complete (18,573 files) | `wsl_bench.sh`, 2026-12-13, Linux 6.18 WSL2, 12 CPUs, coreutils 9.4, rsync 3.2.8 | measured |
+| One 3.5 GB file: CopyWiz auto 19.0 s to exit (15.6–32.5), cp -a 25.6 (18.7–80.7), tar pipe 28.7, rsync 29.0; with sync, rsync 50.1, CopyWiz 53.4, tar 64.2, cp 68.7. Spread within each tool is larger than the gaps, so no ranking | same | noisy (WSL virtual disk write-back to the host) |
+| WSL's virtual disk reports `rotational=1`, so CopyWiz treats it as a spinning disk (sequential big-file copies, disk-order reads). Harmless but conservative | `cwz media /tmp` | measured |
+
 ## Not yet measured
 
 - HDD→SSD and NAS behaviour of v0.2, and a big file onto the HDD under steadier conditions.
@@ -72,5 +80,7 @@ Each claim below names its experiment.
 |---|---|---|
 | Defender (MsMpEng) CPU spent on copying the 18,573-file tree, summed over the copy + 40 s: **robocopy 6.7–6.9 core-s**, **python.exe (PSF-signed) 13.7**, **zl.exe (unsigned, new) 21.0–21.5**, the same for its CopyFileExW and its own write loop | `bench/defender_probe.ps1`, warm, 20 s settle before each run | measured |
 | The copy API does **not** change Defender's cost. cwz 0.2.0, 8 threads: CopyFileExW 22.0 core-s, CopyFile2 21.4, CopyFile2 + skip ADS 20.9, + no dest write-DAC 20.9, + no offload 21.2, 16 threads 21.1. robocopy /MT:8 on the same run: 7.0–7.3. Wall time 3.2–3.4 s vs 2.65–3.09 s. So the gap is not how files are written; the remaining candidate is the process identity (Microsoft-signed 7, third-party signed python 13.7, unsigned 21) | `bench/defender_probe.ps1`, 2026-12-12, one run each | measured; identity link is inferred from 3 processes, not proven |
+| **Same code, different signature:** robocopy.exe vs a byte-identical copy with one appended byte (the catalog signature no longer matches, so it runs unsigned), /MT:8, 18,573 files to the same SSD. Wall: signed 2.97–3.15 s, **unsigned copy 4.37–4.61 s**, CopyWiz (unsigned) 3.28–3.39 s. Defender CPU: signed 17.4 core-s in its clean slot; unsigned copy 138–168. Later slots overlapped the previous run's scans (signed rose to 130 after the unsigned run), so treat the CPU numbers as direction, not size | `bench/identity_probe.ps1`, 2026-12-13, 2 rounds, shuffled | measured; shows identity matters a lot |
+| On equal footing (both unsigned), CopyWiz beats robocopy's own engine by about 25% on small files (3.3 s vs 4.5 s). The remaining gap to the in-box robocopy is the trust Windows gives to Microsoft-signed binaries, not the copy engine | same | measured (2 rounds) |
 | With Defender given time to finish the previous run, CopyWiz's own loop matches robocopy (2.91–2.99 s vs 2.77–2.87 s). Back to back, it takes 13–15 s because Defender is still working through the earlier output | defender_probe, dev-9 order analysis | measured |
 | Implication: on Windows, much of the small-file gap to robocopy is the antivirus's trust in the binary, not the copy engine. The legitimate remedies are code-signing release builds and building their reputation, or the user's own Defender settings (Dev Drive performance mode). Evading the scanner is not an option | inference | hypothesis (signing not tested) |
