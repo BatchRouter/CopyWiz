@@ -70,18 +70,18 @@
       <h1>Research and benchmarks</h1>
       <p>Copying one large file and copying a tree of small files spend time in different places. The Windows trials show how allocation, open handles, concurrency and the destination device shaped CopyWiz.</p>
       <nav class="product-nav study-nav" aria-label="On this page">
-        <a href="#development">Development</a><a href="#strategy">Copy strategies</a><a href="#papers">Papers and notes</a><a href="#benchmark-results">Windows results</a><a href="#reproduce">Run the harness</a>
+        <a href="#development">Development</a><a href="#strategy">Copy strategies</a><a href="#papers">Papers and notes</a><a href="#benchmark-results">Windows results</a><a href="#every-os">Every OS</a><a href="#reproduce">Run the harness</a>
       </nav>
     </header>
 
     <aside class="study-summary" aria-labelledby="takeaways-title">
       <h2 id="takeaways-title">What the trials found</h2>
       <div class="study-grid">
-        <div><strong>One large file</strong><p>CopyWiz and robocopy /MT:8 were about even between SSDs.</p></div>
-        <div><strong>18,573 small files</strong><p>Robocopy /MT:8 led between SSDs. CopyWiz led from SSD to HDD.</p></div>
-        <div><strong>Timing and verification</strong><p>Post-exit flushing changed the HDD times. The harness also checked completeness and contents.</p></div>
+        <div><strong>Hard drives and NAS</strong><p>CopyWiz led to and from a hard drive and to a NAS. Reading a hard-drive source in on-disk order made 0.4 faster than robocopy in that direction too.</p></div>
+        <div><strong>Every OS</strong><p>On six hosted runners (macOS, Linux and Windows on x64 and ARM64), CopyWiz finished first in every source-tree race.</p></div>
+        <div><strong>Where robocopy leads</strong><p>Between SSDs on Windows with Defender on, robocopy led on small files. Tests trace the gap to how Defender treats each copying program, not to the copy calls.</p></div>
       </div>
-      <p class="research-links"><a href="#benchmark-results">See the measured results</a><a href="results/windows-baseline.csv" download>Download the baseline CSV</a></p>
+      <p class="research-links"><a href="#benchmark-results">See the measured results</a><a href="results/windows-baseline.csv" download>Windows results CSV</a><a href="results/cross-os-ci.csv" download>Cross-OS results CSV</a></p>
     </aside>
 
     <section id="development" aria-labelledby="development-title">
@@ -91,6 +91,7 @@
         <li><strong>Reuse open handles.</strong> In another warm Windows experiment, reopening files for verification took 23 s and hashing through open handles took 3.2–3.6 s. The Windows callback can set timestamps and compare hashes through handles the OS already opened. Verification also has readback paths for clones and copies that do not yield usable handles.</li>
         <li><strong>Bound concurrent work.</strong> The cold small-file sweep measured 3.8 s with four workers, about 3.5 s with eight or sixteen, and 13.7 s with 32. The ordinary local worker count uses roughly two-thirds of logical CPUs, bounded at 4–12. A network route starts at 16. The optional adaptive controller is experimental.</li>
         <li><strong>Keep large rotating-disk copies sequential.</strong> For one 3.65 GB movie, interleaved chunks were slower than sequential copying on the measured Windows routes. The planner uses a sequential path for large Windows copies and when a non-Windows route contains rotational or unknown storage. Non-Windows SSD and network chunking is a platform policy awaiting comparable measurement.</li>
+        <li><strong>Read a spinning source in on-disk order.</strong> On the measured tree, walk order stepped backwards 13% of the time and travelled about 200 times more file-table distance than sorted order. CopyWiz 0.4 sorts a hard-drive source by NTFS file ID or inode and hands files out from one shared, in-order queue. Copying the 18,573 files from the HDD to an SSD went from 15.6 s to 12.7 s, against 14.0 s for robocopy /MT:32 (medians of five).</li>
       </ol>
       <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz/blob/main/FINDINGS.md">Experiment log</a></p>
     </section>
@@ -102,6 +103,7 @@
         <div><dt>Copy-on-write clone</dt><dd>A supported filesystem can share blocks on the same volume. Support depends on the platform, volume and filesystem configuration. A clone can still require reading both files when verification is requested.</dd></div>
         <div><dt>Native copy</dt><dd>CopyWiz uses CopyFileExW on Windows and Rust’s standard file copy on other platforms. Windows native copy can carry NTFS alternate data streams. Platform APIs and filesystems determine which metadata survives.</dd></div>
         <div><dt>Buffered copy</dt><dd>CopyWiz pre-sizes the destination and copies it in one stream. It can hash bytes during the copy, read the destination for verification and apply metadata on the open handle.</dd></div>
+        <div><dt>On-disk order</dt><dd>When the source is a spinning disk, files are read in the order they sit on the disk (NTFS file ID from the folder listing, or the inode on Unix), so no extra file is opened to learn the order. All workers take files from one in-order queue so their reads stay close together.</dd></div>
         <div><dt>Parallel chunks</dt><dd>Eligible large files on non-Windows SSD or network routes can use independent positional reads and writes. The default chunking threshold is 64 MiB. The planner avoids that path for large transfers involving rotational or unknown storage.</dd></div>
       </dl>
       <p class="research-links"><a href="https://github.com/BatchRouter/CopyWiz/blob/main/crates/copywiz-core/src/plan.rs">Strategy planner</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/crates/copywiz-core/src/io.rs">Platform copy implementations</a></p>
@@ -115,6 +117,7 @@
         <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/windows_gap_deep_dive.md">Windows small-file analysis</a> documents evidence and hypotheses about the gap with robocopy.</li>
         <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/linux_macos_copy_speed.md">Linux and macOS copy research</a> covers clones, native copy APIs and file I/O strategies.</li>
         <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/hdd_nas_algorithms.md">HDD and NAS transfer research</a> covers small-file latency, interleaving, SMB and concurrency.</li>
+        <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/research/defender_and_smb_small_files.md">Defender and SMB small-file research</a> covers per-file antivirus cost, code-signing options and SMB round trips.</li>
       </ul>
       <h3>Published papers</h3>
       <p>These third-party studies examine file transfer across research networks. Their results describe the authors’ systems and workloads. <a href="#benchmark-results">CopyWiz’s Windows experiments and data</a> are below.</p>
@@ -138,6 +141,7 @@
             <tr><th scope="row">3.65 GB movie, SSD → SSD</th><td>1.93</td><td>1.94</td><td>1.96</td><td>2.14</td></tr>
             <tr><th scope="row">18,573-file project, SSD → SSD</th><td>3.55</td><td>2.89</td><td>8.72</td><td>9.54 <small>incomplete</small></td></tr>
             <tr><th scope="row">Same project, SSD → HDD</th><td>28.44</td><td>42.19</td><td>64.95</td><td>61.27 <small>incomplete</small></td></tr>
+            <tr><th scope="row">Same project, HDD → SSD <small>(0.4, five rounds)</small></th><td>12.70</td><td>15.21</td><td>—</td><td>—</td></tr>
           </tbody>
         </table>
       </div>
@@ -146,10 +150,50 @@
         <li>Cache preparation uses a Windows noncached open to try to evict source data. The harness writes to a fresh destination subdirectory and shuffles copy-profile order in each round with a recorded seed.</li>
         <li>The harness times the process before reading file contents for verification. A separate phase requests a flush on destination files of at least 1 MiB. With that sampled flush included, the HDD project took 63.2 s for CopyWiz and 78.7 s for robocopy /MT:8. Smaller files are outside the flush sample.</li>
         <li>File paths and sizes are checked against the manifest and regular file contents are checked using SHA-256. The harness records metadata checks separately. A tool can exit successfully with an incomplete result, as xcopy did for the project's long paths.</li>
-        <li>The HDD movie timings ranged from 16 to 235 s across three rounds and yielded no stable ordering. A separate warm Defender probe measured different scanning CPU time across programs. The share of the cold small-file gap attributable to that effect remains unquantified.</li>
+        <li>The HDD movie timings ranged from 16 to 235 s across three rounds and yielded no stable ordering.</li>
+        <li>HDD → SSD: robocopy /MT:32 took 13.95 s on the same five rounds, and CopyWiz 0.3 (walk order) 15.56 s.</li>
+        <li>To and from a NAS over 1 GbE SMB, 1,925 files:
+          <ul>
+            <li>To the NAS, CopyWiz took 8.8–10.5 s and robocopy /MT:32 or /MT:64 took 14.1–16.0 s.</li>
+            <li>From the NAS, CopyWiz took 4.0–5.3 s and robocopy /MT:32 4.7–5.7 s.</li>
+            <li>Every tool sometimes stalled for about two minutes on the NAS side; stalled runs are excluded.</li>
+          </ul>
+        </li>
+        <li>Between SSDs, the small-file gap to robocopy is about how Windows Defender treats each program. It is not the copy API: CopyFileExW, CopyFile2 and their flag variants all cost about the same. Evidence:
+          <ul>
+            <li>A byte-identical robocopy whose signature no longer verified took 4.4–4.6 s against 3.0–3.2 s for the signed original.</li>
+            <li>Identical Rust write code took 0.62 s running inside python.exe and 1.83 s as its own program.</li>
+          </ul>
+        </li>
       </ul>
-      <p>The CSV transcribes published medians from the original README, race chart and experiment log. Original fixtures and individual SQLite observations were local and are absent from this repository. These figures describe historical Windows builds. Linux and macOS coverage consists of correctness CI.</p>
+      <p>The CSV transcribes the medians from the README, race chart and experiment log. Original fixtures and individual SQLite observations were local and are absent from this repository. Results for other operating systems are below.</p>
       <p class="research-links"><a href="results/windows-baseline.csv" download>Download CSV</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/FINDINGS.md">Read the findings</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/bench/bench.py">Read the harness</a></p>
+    </section>
+
+    <section id="every-os" aria-labelledby="every-os-title">
+      <h2 id="every-os-title">Every operating system</h2>
+      <p>The <code>bench</code> workflow races CopyWiz against each system's own tools on six GitHub-hosted runners:</p>
+      <ul class="research-list">
+        <li><strong>Data:</strong> pinned curl (4,050 files) and Nushell (1,925 files) source trees, plus a 1 GiB file of random bytes.</li>
+        <li><strong>Method:</strong> every copy is checked, the big file by SHA-256, and each figure is the median of five shuffled rounds.</li>
+        <li><strong>Caveat:</strong> hosted runners are shared virtual machines with 3–4 CPUs and an uncontrolled antivirus state, so read these as direction across operating systems.</li>
+      </ul>
+      <div class="research-table" tabindex="0" role="region" aria-label="Cross-OS copy race medians">
+        <table>
+          <caption>Seconds to exit. CopyWiz against the fastest other tool on that runner.</caption>
+          <thead><tr><th scope="col">Runner</th><th scope="col">curl tree</th><th scope="col">Nushell tree</th><th scope="col">1 GiB file</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">macOS 15 ARM64</th><td><strong>0.437</strong> vs 0.488 cp -c</td><td><strong>0.313</strong> vs 0.339 cp -c</td><td>0.018 vs 0.009 cp -c (both clone)</td></tr>
+            <tr><th scope="row">macOS 15 Intel</th><td><strong>0.993</strong> vs 1.179 cp -c</td><td><strong>0.539</strong> vs 0.632 cp -c</td><td>0.010 vs 0.008 cp -c (both clone)</td></tr>
+            <tr><th scope="row">Ubuntu 24.04 x64</th><td><strong>0.132</strong> vs 0.160 tar</td><td><strong>0.051</strong> vs 0.077 tar</td><td>0.327 vs 0.325 cp -a</td></tr>
+            <tr><th scope="row">Ubuntu 24.04 ARM64</th><td><strong>0.058</strong> vs 0.073 tar</td><td><strong>0.031</strong> vs 0.039 tar</td><td>0.225 vs 0.224 cp -a</td></tr>
+            <tr><th scope="row">Windows Server 2022 x64</th><td><strong>0.549</strong> vs 0.617 robocopy</td><td><strong>0.293</strong> vs 0.342 robocopy</td><td>0.266 vs 0.260 robocopy</td></tr>
+            <tr><th scope="row">Windows 11 ARM64</th><td><strong>0.497</strong> vs 0.597 robocopy</td><td><strong>0.273</strong> vs 0.332 robocopy</td><td>0.387 vs 0.365 robocopy</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Also raced: <code>cp -a</code>, <code>rsync -a</code> and <code>ditto</code> on macOS, and single-threaded robocopy. On the big file every tool came within 2–22 ms of the best, which is process-start time. On a Linux machine (WSL2, ext4), CopyWiz copied an 18,573-file project in 0.80 s against 2.94 s for rsync and 3.51 s for <code>cp -a</code>.</p>
+      <p class="research-links"><a href="results/cross-os-ci.csv" download>Download the cross-OS CSV</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/.github/workflows/bench.yml">Read the workflow</a><a href="https://github.com/BatchRouter/CopyWiz/blob/main/bench/ci_bench.py">Read the race script</a></p>
     </section>
 
     <section id="reproduce" aria-labelledby="reproduce-title">
