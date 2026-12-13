@@ -129,9 +129,9 @@ cwz --help</code></pre></div>
     <section class="proof shell" id="numbers" aria-labelledby="numbers-title">
       <div class="proof-copy">
         <h2 id="numbers-title">When storage changes the result</h2>
-        <p>CopyWiz and robocopy /MT:8 took about the same time for one movie between SSDs. Robocopy led on a small-file tree between SSDs, and CopyWiz led on the same tree when the destination was a hard drive.</p>
-        <p>These are time-to-exit measurements. The study also records a sampled post-exit flush and tracks incomplete output, including 961 files missed by xcopy on each small-file route.</p>
-        <p class="research-links"><a href="research.html">Read the research and method</a><a href="results/windows-baseline.csv" download>Download the baseline CSV</a></p>
+        <p>CopyWiz led whenever a hard drive was involved. Copying 18,573 files to a hard drive took 28.4 s against 42.2 s for robocopy. CopyWiz 0.4 also reads a hard-drive source in on-disk order, so copying the same tree from it took 12.7 s against 14.0 s. It led over a NAS too, by about 35% to the share. Between SSDs the movie was a tie, and Windows' own robocopy still led on small files.</p>
+        <p>On six GitHub-hosted runners (macOS, Linux and Windows, each on x64 and ARM64), CopyWiz finished first in every source-tree race against cp, rsync, ditto, tar and robocopy. Every copy was checked for completeness, including the 961 files xcopy missed here.</p>
+        <p class="research-links"><a href="research.html">Read the research and method</a><a href="results/windows-baseline.csv" download>Windows results CSV</a><a href="results/cross-os-ci.csv" download>Cross-OS results CSV</a></p>
       </div>
       <figure class="benchmark-chart" id="race" aria-label="Measured copy times">
         <div class="race">
@@ -140,13 +140,14 @@ cwz --help</code></pre></div>
             <button type="button" role="tab" id="race-big" data-race="big" aria-controls="race-panel" aria-selected="true">One big file</button>
             <button type="button" role="tab" id="race-small" data-race="small" aria-controls="race-panel" aria-selected="false" tabindex="-1">18,573 small files</button>
             <button type="button" role="tab" id="race-hdd" data-race="hdd" aria-controls="race-panel" aria-selected="false" tabindex="-1">Small files → HDD</button>
+            <button type="button" role="tab" id="race-hddssd" data-race="hddssd" aria-controls="race-panel" aria-selected="false" tabindex="-1">HDD → SSD</button>
           </div>
           <div class="race-body" id="race-panel" role="tabpanel" aria-labelledby="race-big" tabindex="0">
             <p class="race-note" id="race-note">One 3.65 GB movie, SSD → SSD.</p>
             <div id="race-lanes" aria-live="polite"><div class="lane cwz"><b>CopyWiz</b><div class="track"><div class="bar" style="width:90.2%"></div></div><span>1.93 s</span></div><div class="lane"><b>robocopy /MT:8</b><div class="track"><div class="bar" style="width:90.7%"></div></div><span>1.94 s</span></div><div class="lane"><b>robocopy /MT:32</b><div class="track"><div class="bar" style="width:94.9%"></div></div><span>2.03 s</span></div><div class="lane"><b>xcopy</b><div class="track"><div class="bar" style="width:100.0%"></div></div><span>2.14 s</span></div></div>
           </div>
         </div>
-        <figcaption>Historical Windows 11 trials with Defender enabled. Median time to process exit across three rounds with cold-source-cache preparation. <a href="research.html#benchmark-results">Test conditions and results</a>.</figcaption>
+        <figcaption>Windows 11 trials with Defender enabled. Median time to process exit across three rounds (five for HDD → SSD) with cold-source-cache preparation. <a href="research.html#benchmark-results">Test conditions and results</a>.</figcaption>
         <noscript><p class="noscript-note">Read all <a href="research.html#benchmark-results">benchmark results</a>.</p></noscript>
       </figure>
     </section>

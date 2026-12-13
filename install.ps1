@@ -3,7 +3,7 @@
 # Easiest (works whatever your PowerShell execution policy is):
 #   irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
 # A specific version:
-#   & ([scriptblock]::Create((irm https://batchrouter.github.io/CopyWiz/install.ps1))) -Version v0.3.0
+#   & ([scriptblock]::Create((irm https://batchrouter.github.io/CopyWiz/install.ps1))) -Version v0.4.0
 # From a downloaded copy of this file:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 #
