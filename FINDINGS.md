@@ -61,6 +61,21 @@ Each claim below names its experiment.
 | + no serde (hand JSON) | 506 KB |
 | v0.2 (+ disk detection, CopyFileExW callback, pipeline) | ~535 KB |
 
+## Every OS (GitHub-hosted runners)
+
+Medians of 5 shuffled rounds, seconds to exit, every copy checked (file count and bytes; the big file by SHA-256). Source and destination on the runner's own disk. Hosted runners are shared VMs with 3–4 CPUs, and their antivirus state is not controlled, so these show direction across OSes; the controlled numbers are in the sections above. Workflow: `.github/workflows/bench.yml`, script `bench/ci_bench.py`, run 49099416523 (2026-12-13).
+
+| Runner | curl, 4,050 files: CopyWiz / best other | Nushell, 1,925 files: CopyWiz / best other | 1 GiB file: CopyWiz / best other |
+|---|---|---|---|
+| macOS 15 ARM64 | **0.437** / 0.488 cp -c | **0.313** / 0.339 cp -c | 0.018 / 0.009 cp -c (both clone) |
+| macOS 15 Intel | **0.993** / 1.179 cp -c | **0.539** / 0.632 cp -c | 0.010 / 0.008 cp -c (both clone) |
+| Ubuntu 24.04 x64 | **0.132** / 0.160 tar pipe | **0.051** / 0.077 tar pipe | 0.327 / 0.325 cp -a |
+| Ubuntu 24.04 ARM64 | **0.058** / 0.073 tar pipe | **0.031** / 0.039 tar pipe | 0.225 / 0.224 cp -a |
+| Windows Server 2022 x64 | **0.549** / 0.617 robocopy /MT:32 | **0.293** / 0.342 robocopy /MT:32 | 0.266 / 0.260 robocopy /MT:32 |
+| Windows 11 ARM64 | **0.497** / 0.597 robocopy /MT:8 | **0.273** / 0.332 robocopy /MT:32 | 0.387 / 0.365 robocopy /MT:32 |
+
+Also raced: rsync -a, ditto, plain cp -a on macOS, single-thread robocopy. CopyWiz wins every source-tree race on every runner. On the single big file every tool is within 2–22 ms of the best (a clone on macOS, `copy_file_range` on Linux, the OS copy on Windows), which is process-start noise.
+
 ## Network share (SMB NAS, 1 GbE)
 
 | Finding | Evidence | Status |
@@ -92,5 +107,8 @@ Each claim below names its experiment.
 | The copy API does **not** change Defender's cost. cwz 0.2.0, 8 threads: CopyFileExW 22.0 core-s, CopyFile2 21.4, CopyFile2 + skip ADS 20.9, + no dest write-DAC 20.9, + no offload 21.2, 16 threads 21.1. robocopy /MT:8 on the same run: 7.0–7.3. Wall time 3.2–3.4 s vs 2.65–3.09 s. So the gap is not how files are written; the remaining candidate is the process identity (Microsoft-signed 7, third-party signed python 13.7, unsigned 21) | `bench/defender_probe.ps1`, 2026-12-12, one run each | measured; identity link is inferred from 3 processes, not proven |
 | **Same code, different signature:** robocopy.exe vs a byte-identical copy with one appended byte (the catalog signature no longer matches, so it runs unsigned), /MT:8, 18,573 files to the same SSD. Wall: signed 2.97–3.15 s, **unsigned copy 4.37–4.61 s**, CopyWiz (unsigned) 3.28–3.39 s. Defender CPU: signed 17.4 core-s in its clean slot; unsigned copy 138–168. Later slots overlapped the previous run's scans (signed rose to 130 after the unsigned run), so treat the CPU numbers as direction, not size | `bench/identity_probe.ps1`, 2026-12-13, 2 rounds, shuffled | measured; shows identity matters a lot |
 | On equal footing (both unsigned), CopyWiz beats robocopy's own engine by about 25% on small files (3.3 s vs 4.5 s). The remaining gap to the in-box robocopy is the trust Windows gives to Microsoft-signed binaries, not the copy engine | same | measured (2 rounds) |
+| **Writing new files from memory (no source file), 4,050 curl files, one thread, F: SSD:** Python 0.58–0.80 s, signed **and** as a byte-modified unsigned copy of the same `python.exe`; a minimal Rust program making the same calls 1.75–1.86 s. The Rust program's time did not change with: GNU vs MSVC toolchain, embedded version info + manifest, CreateFileW share mode (R/W vs R/W/D vs none), access mask, SQOS flags, CREATE_NEW vs CREATE_ALWAYS, pre-sizing, setting times, write order (sorted, walk, shuffled), or a 150 µs pause between files. Python's speed did not change with Rust's exact CreateFileW arguments (via ctypes). Reading a source file just before each write made the Rust program ~2× faster (0.92 s) | `write_probe.py`, `write_flags_probe.py`, `wprobe` (scratch), 2026-12-13, 2–3 rounds each | measured |
+| **Same code, different host process:** the identical Rust write loop compiled as a DLL and called from `python.exe` wrote the 4,050 files in 0.62–0.63 s; compiled as its own `.exe` it took 1.80–1.83 s (3 rounds each, MSVC build, same machine and minutes). The cost follows the process image, not the code or its calls | `wdll` + `host.py` (scratch), 2026-12-13 | measured |
+| So for third-party programs the cost of writing new files depends on the process, but not on its signature, toolchain or PE metadata. The cause (likely how Defender's behaviour monitoring classifies the process) needs admin-level tracing (WPR/ETW, Process Monitor) to confirm. The robocopy result above (Microsoft catalog-signed vs unsigned copy) shows Windows' own components are treated more leniently; a third-party signature (Python's PSF certificate) made no difference here | inference from the rows above | not verified |
 | With Defender given time to finish the previous run, CopyWiz's own loop matches robocopy (2.91–2.99 s vs 2.77–2.87 s). Back to back, it takes 13–15 s because Defender is still working through the earlier output | defender_probe, dev-9 order analysis | measured |
 | Implication: on Windows, much of the small-file gap to robocopy is the antivirus's trust in the binary, not the copy engine. The legitimate remedies are code-signing release builds and building their reputation, or the user's own Defender settings (Dev Drive performance mode). Evading the scanner is not an option | inference | hypothesis (signing not tested) |
