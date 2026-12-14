@@ -14,6 +14,8 @@ rayon.workspace = true
 walkdir.workspace = true
 blake3.workspace = true
 reflink-copy.workspace = true
+same-file = "1"
+tempfile = { version = "3", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["fs"] }

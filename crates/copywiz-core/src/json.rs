@@ -1,6 +1,6 @@
 //! A tiny JSON writer for [`Summary`](crate::Summary): keeps serde out of the binary.
 
-use crate::Summary;
+use crate::{FileError, Summary, SyncSummary};
 use std::fmt::Write;
 
 fn esc(out: &mut String, s: &str) {
@@ -43,8 +43,15 @@ impl Summary {
         for (k, v) in nums {
             let _ = write!(o, "\"{k}\":{v},");
         }
-        let _ = write!(o, "\"elapsed_secs\":{},\"throughput_mb_s\":{},", self.elapsed_secs, self.throughput_mb_s);
-        for (k, m) in [("src_medium", self.src_medium), ("dst_medium", self.dst_medium)] {
+        let _ = write!(
+            o,
+            "\"elapsed_secs\":{},\"throughput_mb_s\":{},",
+            self.elapsed_secs, self.throughput_mb_s
+        );
+        for (k, m) in [
+            ("src_medium", self.src_medium),
+            ("dst_medium", self.dst_medium),
+        ] {
             let _ = write!(o, "\"{k}\":");
             match m {
                 Some(m) => esc(&mut o, &format!("{m:?}")),
@@ -87,20 +94,65 @@ impl Summary {
             esc(&mut o, l);
         }
         o.push_str("],\"errors\":[");
-        for (i, e) in self.errors.iter().enumerate() {
-            if i > 0 {
-                o.push(',');
-            }
-            o.push_str("{\"path\":");
-            esc(&mut o, &e.path);
-            o.push_str(",\"op\":");
-            esc(&mut o, e.op);
-            o.push_str(",\"message\":");
-            esc(&mut o, &e.message);
-            o.push('}');
-        }
+        write_errors(&mut o, &self.errors);
         o.push_str("]}");
         o
+    }
+}
+
+impl SyncSummary {
+    /// The plan and the changes actually applied, as a JSON object.
+    pub fn to_json(&self) -> String {
+        let mut output = format!(
+            "{{\"dry_run\":{},\"plan_complete\":{},\"changes_truncated\":{},",
+            self.dry_run, self.plan_complete, self.changes_truncated,
+        );
+        for (key, value) in [
+            ("files_total", self.files_total),
+            ("files_unchanged", self.files_unchanged),
+            ("files_to_copy", self.files_to_copy),
+            ("files_to_update", self.files_to_update),
+            ("dirs_to_create", self.dirs_to_create),
+            ("files_copied", self.files_copied),
+            ("dirs_created", self.dirs_created),
+            ("bytes_copied", self.bytes_copied),
+            ("verified_files", self.verified_files),
+            ("verify_mismatches", self.verify_mismatches),
+            ("skipped", self.skipped),
+            ("errors_total", self.errors.len() as u64),
+        ] {
+            let _ = write!(output, "\"{key}\":{value},");
+        }
+        output.push_str("\"changes\":[");
+        for (index, change) in self.changes.iter().enumerate() {
+            if index > 0 {
+                output.push(',');
+            }
+            output.push_str("{\"action\":");
+            esc(&mut output, change.action);
+            output.push_str(",\"path\":");
+            esc(&mut output, &change.path.to_string_lossy());
+            output.push('}');
+        }
+        output.push_str("],\"errors\":[");
+        write_errors(&mut output, &self.errors);
+        output.push_str("]}");
+        output
+    }
+}
+
+fn write_errors(output: &mut String, errors: &[FileError]) {
+    for (index, error) in errors.iter().enumerate() {
+        if index > 0 {
+            output.push(',');
+        }
+        output.push_str("{\"path\":");
+        esc(output, &error.path);
+        output.push_str(",\"op\":");
+        esc(output, error.op);
+        output.push_str(",\"message\":");
+        esc(output, &error.message);
+        output.push('}');
     }
 }
 
@@ -112,7 +164,11 @@ mod tests {
     fn escapes_and_shapes() {
         let mut s = Summary::default();
         s.dropped.insert("a\"b".into(), 2);
-        s.errors.push(crate::FileError { path: "C:\\x\ny".into(), op: "copy", message: "bad\t".into() });
+        s.errors.push(crate::FileError {
+            path: "C:\\x\ny".into(),
+            op: "copy",
+            message: "bad\t".into(),
+        });
         let j = s.to_json();
         assert!(j.starts_with('{') && j.ends_with('}'));
         assert!(j.contains(r#""a\"b":2"#));

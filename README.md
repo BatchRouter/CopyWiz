@@ -70,6 +70,8 @@ cwz media C:\
 ```sh
 cwz copy --verify ./Photos ./Photos-verified
 cwz copy --json ./Photos ./Photos-report
+cwz sync --dry-run --json ./Photos ./Photos-backup
+cwz sync --verify ./Photos ./Photos-backup
 cwz media .
 cwz --help
 ```
@@ -77,6 +79,8 @@ cwz --help
 For a disposable demo, make a `Photos` folder in an empty directory and place any three small text files in it before running the verified copy. The final `verified` line reports how many regular files passed and how many mismatched. Use `cwz media` to see what CopyWiz detects about a path's storage.
 
 ## Features
+
+- **Sync a directory incrementally.** `cwz sync SRC DST` adds new files and updates changed files while keeping destination-only entries. It skips source links and special files. Use `--dry-run` to preview counts, `--verify` to compare equal-sized files by BLAKE3 and verify copies before replacing destination files, and `--json` for the plan and applied counts. Without verification, files with the same size and modification time are unchanged.
 
 <a id="what-makes-it-fast"></a>
 
