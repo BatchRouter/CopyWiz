@@ -13,6 +13,7 @@ mod meta;
 mod json;
 mod diskorder;
 pub mod govern;
+mod sync;
 
 use plan::{choose_strategy, fallback, FileFacts, PlanConfig, Strategy};
 use prim::Digest;
@@ -26,6 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub use plan::Strategy as CopyStrategy;
+pub use sync::{sync, SyncChange, SyncSummary};
 
 /// Progress snapshot handed to the optional progress callback after each file.
 #[derive(Debug, Clone, Copy)]
@@ -271,6 +273,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         o => o,
     };
     if is_dir {
+        sync::validate_overlap(src, dst, false)?;
         fs::create_dir_all(dst)?;
         if !streaming {
             scan_tree(src, dst, &mut scan, &mut |_| {}, None, order == Order::Disk);
@@ -281,6 +284,12 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         } else {
             dst.to_path_buf()
         };
+        match same_file::is_same_file(src, &target) {
+            Ok(true) => return Err(io::Error::other("source and destination are the same file")),
+            Ok(false) => (),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+            Err(error) => return Err(error),
+        }
         if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
             fs::create_dir_all(parent)?;
         }
