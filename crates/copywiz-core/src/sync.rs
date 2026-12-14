@@ -83,9 +83,11 @@ fn run(src: &Path, dst: &Path, verify: bool, summary: &mut SyncSummary) -> Resul
     {
         require_directory(&metadata).map_err(|cause| error(dst, "destination", cause))?;
     }
-    let mut plan = Plan::default();
-    plan.directories =
-        missing_directories(&destination).map_err(|cause| error(dst, "destination", cause))?;
+    let mut plan = Plan {
+        directories: missing_directories(&destination)
+            .map_err(|cause| error(dst, "destination", cause))?,
+        ..Plan::default()
+    };
 
     let mut entries = walkdir::WalkDir::new(&source)
         .min_depth(1)
