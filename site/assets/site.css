@@ -60,6 +60,8 @@ figcaption, .noscript-note { margin: .7rem .05rem 0; color: var(--muted); font-s
 .feature p { color: var(--muted); font-size: .96rem; margin-top: .45rem; }
 .terminal-section { background: var(--panel); border-block: 1px solid var(--line); }
 .terminal-layout { align-items: center; }
+.desktop-title { display: flex; align-items: center; gap: .55rem; }
+.desktop-title img { flex: 0 0 auto; }
 .terminal-layout a { display: inline-block; margin-top: .9rem; color: var(--accent); }
 .terminal-panel { min-width: 0; border: 1px solid var(--control); border-radius: 8px; background: #16110d; color: var(--text); color-scheme: dark; }
 .terminal-panel p { margin: 0; max-width: none; padding: .62rem 1rem; border-bottom: 1px solid var(--line); font-size: .87rem; }

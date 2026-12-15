@@ -31,7 +31,7 @@ curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh
 ```powershell
 scoop install https://raw.githubusercontent.com/BatchRouter/StartWiz/main/bucket/copywiz.json
 ```
-These commands install the current public release and verify the downloaded package's [SHA-256 checksum](https://github.com/BatchRouter/CopyWiz/releases/latest/download/SHA256SUMS). Windows installs both commands and the C SDK in `%LOCALAPPDATA%\Programs\CopyWiz` and updates your user PATH. Open a new PowerShell window and run `cwz --version`. The macOS and Linux script installs both commands in `~/.local/bin`. If needed, add that directory to PATH with `export PATH="$HOME/.local/bin:$PATH"`.
+These commands install the current public release and verify the downloaded package's [SHA-256 checksum](https://github.com/BatchRouter/CopyWiz/releases/latest/download/SHA256SUMS). The PowerShell script installs the desktop, both terminal commands and the C SDK in `%LOCALAPPDATA%\Programs\CopyWiz` and updates your user PATH. The macOS and Linux script installs the desktop and both terminal commands in `~/.local/bin`. If needed, add that directory to PATH with `export PATH="$HOME/.local/bin:$PATH"`.
 
 Native packages and portable archives also include the C library and header. The macOS and Linux shell installer installs the commands and licenses.
 
@@ -48,7 +48,7 @@ Native packages and portable archives also include the C library and header. The
 | Linux x64 | [DEB](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.deb) · [RPM](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm) | [TAR.GZ](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz) |
 | Linux arm64 | [DEB](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb) · [RPM](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.rpm) | [TAR.GZ](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz) |
 
-- Windows Setup installs for the current user, updates PATH and registers an uninstaller.
+- Windows Setup installs for the current user, adds CopyWiz to the Start menu, updates PATH and registers an uninstaller.
 - The Windows executables and Setup are unsigned, so SmartScreen may show a prompt. Each release lists SHA-256 checksums so you can verify a download first.
 - On macOS, open the disk image and launch `CopyWiz.pkg`, or download the PKG directly. The package installs in `/usr/local` and may request an administrator password. The installer package is unsigned and the binaries are ad-hoc signed.
 - On Debian or Ubuntu, install the downloaded package with `sudo apt install ./copywiz-linux-x64.deb`. On Fedora, run `sudo dnf install ./copywiz-linux-x64.rpm`. Substitute the arm64 file name on an arm64 system.
@@ -67,6 +67,16 @@ In this generated example, `cwz copy --verify ./Photos ./Photos-verified` report
 
 <a id="use-it"></a>
 <a id="see-it-go"></a>
+
+### Desktop
+
+Run `cwz desktop`, or open CopyWiz from the Windows Start menu after using Setup. From a portable archive, extract it and run `copywiz-desktop` (`copywiz-desktop.exe` on Windows).
+
+Choose a file or folder, then choose the existing folder where the copy should go. Keep the original name or enter a new one. Open **Copy options** to enable **Verify copied bytes with BLAKE3**, select metadata to keep, or adjust the worker count. Select **Copy** and read the verification and metadata report when it finishes.
+
+The desktop stages transfers on the destination filesystem, then places completed copies under a new name. It refuses to overwrite a file or merge into an existing folder. Cancellation waits for in-flight file operations and discards the staged copy. The destination filesystem must support renaming without replacement.
+
+### Terminal
 
 The two command names, `copywiz` and `cwz`, have the same options. Run this from the parent of an existing `Photos` folder. Pick a fresh destination for the example. CopyWiz places the folder's contents directly inside the destination.
 
@@ -165,7 +175,7 @@ cargo build --locked --release -p copywiz-ffi
 cargo test --locked --release
 ```
 
-The two commands are in `target/dist-small` and the shared library is in `target/release`. The engine, CLI and C API are in [crates/](crates/). [Release v0.4.1](https://github.com/BatchRouter/CopyWiz/releases/tag/v0.4.1)
+The two commands are in `target/dist-small` and the shared library is in `target/release`. Build the desktop with Rust 1.92 or newer using `cargo build --locked --profile desktop-dist -p copywiz-desktop`. Run the resulting `target/desktop-dist/copywiz-desktop` (add `.exe` on Windows), or place it beside the two terminal commands to use `cwz desktop`. Linux desktop builds need the system EGL, OpenGL, Wayland, X11 and xkbcommon development libraries. The [desktop, engine, CLI and C API are in crates/](crates/).
 
 ## The Wiz family
 

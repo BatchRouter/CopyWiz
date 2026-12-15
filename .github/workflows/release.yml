@@ -51,6 +51,11 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - name: Install Linux desktop and packaging dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm libegl1-mesa-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev
       - name: Check release version
         shell: pwsh
         run: |
@@ -64,15 +69,18 @@ jobs:
       - name: Test
         shell: pwsh
         run: cargo +stable test --locked --release --target $env:TARGET
+      - name: Test and build the desktop
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo +stable test --locked -p copywiz-desktop --profile desktop-dist --target $env:TARGET
+          cargo +stable build --locked -p copywiz-desktop --profile desktop-dist --target $env:TARGET
       - name: Build the commands
         shell: pwsh
         run: cargo +stable build --locked --profile dist-small -p copywiz-cli --target $env:TARGET
       - name: Build the C library
         shell: pwsh
         run: cargo +stable build --locked --release -p copywiz-ffi --target $env:TARGET
-      - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm
       - name: Build and verify Windows setup and ZIP
         if: runner.os == 'Windows'
         shell: pwsh

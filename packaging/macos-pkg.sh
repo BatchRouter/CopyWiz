@@ -14,10 +14,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 payload="$work/payload"
 mkdir -p "$payload/bin" "$payload/lib" "$payload/include" "$payload/share/doc/copywiz"
-install -m 755 "$package/copywiz" "$package/cwz" "$payload/bin/"
+install -m 755 "$package/copywiz" "$package/cwz" "$package/copywiz-desktop" "$payload/bin/"
 install -m 644 "$package/lib/libcopywiz.dylib" "$package/lib/libcopywiz.a" "$payload/lib/"
 install -m 644 "$package/include/copywiz.h" "$payload/include/"
 install -m 644 "$package/README.md" "$package/LICENSE-MIT" "$package/LICENSE-APACHE" "$payload/share/doc/copywiz/"
+install -d "$payload/share/doc/copywiz/notices"
+install -m 644 "$package"/notices/*.txt "$payload/share/doc/copywiz/notices/"
 
 pkgbuild --root "$payload" --identifier com.batchrouter.copywiz --version "$version" \
     --install-location /usr/local "$work/payload.pkg"

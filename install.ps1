@@ -1,4 +1,4 @@
-# Install CopyWiz (copywiz.exe + cwz.exe) for the current user on Windows x64 or arm64.
+# Install the CopyWiz desktop and terminal commands for the current user on Windows x64 or arm64.
 #
 # Easiest (works whatever your PowerShell execution policy is):
 #   irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
@@ -55,14 +55,24 @@ param(
             throw 'The CopyWiz download failed SHA-256 verification.'
         }
 
-        foreach ($exe in 'copywiz.exe', 'cwz.exe') {
-            $existing = Join-Path $InstallDir $exe
-            if ((Test-Path -LiteralPath $existing) -and -not ((& $existing --version) -match '^copywiz ')) {
-                throw "An unrelated program already exists at $existing."
-            }
-        }
         $unpacked = Join-Path $scratch 'pkg'
         Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+        $executables = [ordered]@{
+            'copywiz.exe' = '^copywiz '
+            'cwz.exe' = '^copywiz '
+        }
+        $desktop = Test-Path -LiteralPath (Join-Path $unpacked 'copywiz-desktop.exe') -PathType Leaf
+        if ($desktop) { $executables['copywiz-desktop.exe'] = '^copywiz-desktop ' }
+        foreach ($exe in $executables.Keys) {
+            $existing = Join-Path $InstallDir $exe
+            if (Test-Path -LiteralPath $existing) {
+                # The pipeline makes PowerShell wait for stdout from the Windows GUI executable.
+                $reported = & $existing --version | Out-String
+                if ($LASTEXITCODE -ne 0 -or $reported -notmatch $executables[$exe]) {
+                    throw "An unrelated program already exists at $existing."
+                }
+            }
+        }
         New-Item -ItemType Directory -Force $InstallDir | Out-Null
         Copy-Item -Recurse -Force (Join-Path $unpacked '*') $InstallDir
         # Downloaded files carry the "from the internet" mark; these were verified above.
@@ -78,6 +88,10 @@ param(
         $installed = (& (Join-Path $InstallDir 'copywiz.exe') --version) -replace '^copywiz ', ''
         Write-Host "CopyWiz $installed is installed in $InstallDir."
         if ($NoPathUpdate) { Write-Host "Run it as: & '$InstallDir\cwz.exe' --help" } else { Write-Host 'Try: cwz --help  (new terminals find it automatically)' }
+        if ($desktop) {
+            if ($NoPathUpdate) { Write-Host "Open the desktop with: & '$InstallDir\cwz.exe' desktop" }
+            else { Write-Host 'Open the desktop with: cwz desktop' }
+        }
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $originalSecurityProtocol
         $scratchInfo.Delete($true)
