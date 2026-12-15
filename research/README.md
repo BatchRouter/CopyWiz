@@ -1,3 +1,5 @@
+<p align="center"><img src="../.github/wiz-mark.svg" width="64" height="64" alt="CopyWiz"></p>
+
 # CopyWiz research
 
 [CopyWiz](../README.md) / Research

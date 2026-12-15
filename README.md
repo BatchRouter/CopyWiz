@@ -1,6 +1,6 @@
-<h1><img src=".github/wiz-mark.svg" width="42" height="42" alt=""> CopyWiz</h1>
-
-Copy a folder, verify every byte, and see which file metadata made it to the other side.
+<p align="center"><img src=".github/wiz-mark.svg" width="96" height="96" alt=""></p>
+<h1 align="center">CopyWiz</h1>
+<p align="center">Copy a folder, verify every byte, and see which file metadata made it to the other side.</p>
 
 ## Install
 
