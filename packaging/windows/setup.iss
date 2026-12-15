@@ -26,6 +26,7 @@ DefaultDirName={localappdata}\Programs\CopyWiz
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
+SetupIconFile=..\..\crates\copywiz-cli\assets\copywiz.ico
 UninstallDisplayIcon={app}\copywiz.exe
 PrivilegesRequired=lowest
 ArchitecturesAllowed={#Architecture}
