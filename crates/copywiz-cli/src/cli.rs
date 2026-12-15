@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use copywiz_core::plan::Strategy;
 use copywiz_core::{copy, medium, Options};
 
@@ -13,8 +13,9 @@ CopyWiz - fast, honest file copy (copywiz, or cwz for short)
 USAGE:
     copywiz copy [OPTIONS] <SRC> <DST>   copy a file, or a directory's contents, to DST
     copywiz media <PATH>...              show the storage type behind each path
+    copywiz desktop                      open the CopyWiz desktop app
     copywiz --version | --help
-    (cwz is the same program: cwz copy SRC DST)
+    (cwz is the same program: cwz copy SRC DST or cwz desktop)
 
 COPY OPTIONS:
     -j, --threads <N>             parallel copies (0 = automatic) [default: 0]
@@ -67,8 +68,30 @@ fn run(args: Vec<OsString>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("copy") => copy_cmd(it),
+        Some("desktop") => desktop(it),
         _ => Err(format!("unknown command {cmd:?}")),
     }
+}
+
+fn desktop(args: impl Iterator<Item = OsString>) -> Result<ExitCode, String> {
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("could not locate the running command: {error}"))?;
+    let application =
+        executable.with_file_name(format!("copywiz-desktop{}", std::env::consts::EXE_SUFFIX));
+    let status = Command::new(&application)
+        .args(args)
+        .status()
+        .map_err(|error| {
+            format!(
+                "could not open {}: {error}. The CopyWiz release package includes the desktop app.",
+                application.display()
+            )
+        })?;
+    Ok(if status.success() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
 }
 
 fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> {

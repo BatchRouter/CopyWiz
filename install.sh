@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install CopyWiz (copywiz + cwz) into ~/.local/bin on macOS or Linux.
+# Install the CopyWiz desktop and commands into ~/.local/bin on macOS or Linux.
 #   curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh
 #   sh install.sh [--version vX.Y.Z]
 set -eu
@@ -59,18 +59,29 @@ mkdir "$scratch/pkg"
 tar -xzf "$scratch/$asset" -C "$scratch/pkg"
 bin=$HOME/.local/bin
 install -d "$bin"
-for cmd in copywiz cwz; do
+set -- copywiz cwz
+if [ -f "$scratch/pkg/copywiz-desktop" ]; then set -- "$@" copywiz-desktop; fi
+for cmd do
+    expected='^copywiz '
+    if [ "$cmd" = copywiz-desktop ]; then expected='^copywiz-desktop '; fi
     # Never replace an unrelated program that happens to have the same name.
-    if [ -L "$bin/$cmd" ] || { [ -e "$bin/$cmd" ] && ! "$bin/$cmd" --version 2>/dev/null | grep -q '^copywiz '; }; then
+    if [ -L "$bin/$cmd" ] || { [ -e "$bin/$cmd" ] && ! "$bin/$cmd" --version 2>/dev/null | grep -q "$expected"; }; then
         fail "An unrelated command already exists at $bin/$cmd."
     fi
 done
-install -m 755 "$scratch/pkg/copywiz" "$scratch/pkg/cwz" "$bin/"
+for cmd do install -m 755 "$scratch/pkg/$cmd" "$bin/$cmd"; done
 doc=$HOME/.local/share/doc/copywiz
 install -d "$doc"
 install -m 644 "$scratch/pkg/LICENSE-APACHE" "$scratch/pkg/LICENSE-MIT" "$doc/"
+if [ -d "$scratch/pkg/notices" ]; then
+    install -d "$doc/notices"
+    install -m 644 "$scratch"/pkg/notices/*.txt "$doc/notices/"
+fi
 printf 'CopyWiz %s is installed: %s/copywiz (and %s/cwz).\n' "$("$bin/copywiz" --version | cut -d' ' -f2)" "$bin" "$bin"
 case ":$PATH:" in
     *":$bin:"*) printf '%s\n' 'Try: cwz --help' ;;
     *) printf 'Add %s to PATH, then try: cwz --help\n' "$bin" ;;
 esac
+if [ -f "$scratch/pkg/copywiz-desktop" ]; then
+    printf 'Open the desktop with %s/cwz desktop.\n' "$bin"
+fi
