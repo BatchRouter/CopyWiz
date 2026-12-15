@@ -19,6 +19,8 @@ check_commands() {
     local directory=$1
     [[ $("$directory/copywiz" --version) == "copywiz $version" ]]
     [[ $("$directory/cwz" --version) == "copywiz $version" ]]
+    [[ $("$directory/copywiz-desktop" --version) == "copywiz-desktop $version" ]]
+    [[ $("$directory/cwz" desktop --version) == "copywiz-desktop $version" ]]
     mkdir -p "$work/source"
     printf 'CopyWiz smoke test\n' > "$work/source/input.txt"
     "$directory/copywiz" copy --verify "$work/source" "$work/dest"
@@ -31,13 +33,14 @@ tar -xzf "$dist/$archive" -C "$work/portable"
 check_commands "$work/portable"
 cmp "$root/LICENSE-APACHE" "$work/portable/LICENSE-APACHE"
 cmp "$root/LICENSE-MIT" "$work/portable/LICENSE-MIT"
+diff -qr "$root/packaging/notices" "$work/portable/notices"
 cmp "$root/crates/copywiz-ffi/include/copywiz.h" "$work/portable/include/copywiz.h"
 test -s "$work/portable/lib/libcopywiz.a"
 
 asset=$archive
 if [[ "$platform" == macos-* ]]; then
     asset=copywiz-macos-universal.tar.gz
-    codesign --verify --strict "$work/portable/copywiz" "$work/portable/cwz" "$work/portable/lib/libcopywiz.dylib"
+    codesign --verify --strict "$work/portable/copywiz" "$work/portable/cwz" "$work/portable/copywiz-desktop" "$work/portable/lib/libcopywiz.dylib"
 else
     test -s "$work/portable/lib/libcopywiz.so"
 fi
@@ -64,6 +67,7 @@ export COPYWIZ_TEST_ASSETS="$work/assets" COPYWIZ_TEST_VERSION="$version"
 HOME="$work/home" PATH="$work/mock:$PATH" sh "$root/install.sh" --version "v$version"
 check_commands "$work/home/.local/bin"
 cmp "$root/LICENSE-APACHE" "$work/home/.local/share/doc/copywiz/LICENSE-APACHE"
+diff -qr "$root/packaging/notices" "$work/home/.local/share/doc/copywiz/notices"
 printf '\ncorrupt\n' >> "$work/assets/$asset"
 if HOME="$work/home" PATH="$work/mock:$PATH" sh "$root/install.sh" --version "v$version"; then
     printf 'The shell installer accepted a corrupted archive.\n' >&2
@@ -77,11 +81,13 @@ case "$platform" in
     linux-*)
         sudo dpkg -i "$dist/copywiz-$platform.deb"
         check_commands /usr/bin
+        diff -qr "$root/packaging/notices" /usr/share/doc/copywiz/notices
         sudo dpkg -r copywiz
 
         # Ubuntu does not register its system libraries in rpm's package database.
         sudo rpm -i --nodeps "$dist/copywiz-$platform.rpm"
         check_commands /usr/bin
+        diff -qr "$root/packaging/notices" /usr/share/doc/copywiz/notices
         sudo rpm -e copywiz
         ;;
     macos-*)
@@ -104,5 +110,6 @@ case "$platform" in
         check_commands /usr/local/bin
         pkgutil --pkg-info com.batchrouter.copywiz | grep -Fx "version: $version"
         cmp "$root/LICENSE-APACHE" /usr/local/share/doc/copywiz/LICENSE-APACHE
+        diff -qr "$root/packaging/notices" /usr/local/share/doc/copywiz/notices
         ;;
 esac

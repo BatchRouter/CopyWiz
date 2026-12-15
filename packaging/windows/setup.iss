@@ -27,7 +27,7 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 SetupIconFile=..\..\crates\copywiz-cli\assets\copywiz.ico
-UninstallDisplayIcon={app}\copywiz.exe
+UninstallDisplayIcon={app}\copywiz-desktop.exe
 PrivilegesRequired=lowest
 ArchitecturesAllowed={#Architecture}
 ArchitecturesInstallIn64BitMode={#Architecture}
@@ -42,6 +42,9 @@ WizardStyle=modern
 
 [Files]
 Source: "{#PackageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\CopyWiz"; Filename: "{app}\copywiz-desktop.exe"
 
 [Code]
 const
@@ -150,7 +153,7 @@ begin
   RegDeleteKeyIfEmpty(HKCU, InstallerKey);
 end;
 
-function UnrelatedCommand(FilePath: String): Boolean;
+function UnrelatedCommand(FilePath, VersionPrefix: String): Boolean;
 var
   ResultCode: Integer;
   Output: TExecOutput;
@@ -161,7 +164,7 @@ begin
   Result := True;
   if ExecAndCaptureOutput(FilePath, '--version', '', SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) and
     (ResultCode = 0) and (GetArrayLength(Output.StdOut) = 1) then
-    Result := Pos('copywiz ', Output.StdOut[0]) <> 1;
+    Result := Pos(VersionPrefix, Output.StdOut[0]) <> 1;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -172,8 +175,10 @@ begin
   AppDir := ExpandConstant('{app}');
   if Pos(';', AppDir) > 0 then
     Result := 'Install CopyWiz in a folder whose path does not contain a semicolon.'
-  else if UnrelatedCommand(AppDir + '\copywiz.exe') or UnrelatedCommand(AppDir + '\cwz.exe') then
-    Result := 'An unrelated copywiz.exe or cwz.exe already exists in the destination folder.'
+  else if UnrelatedCommand(AppDir + '\copywiz.exe', 'copywiz ') or
+          UnrelatedCommand(AppDir + '\cwz.exe', 'copywiz ') or
+          UnrelatedCommand(AppDir + '\copywiz-desktop.exe', 'copywiz-desktop ') then
+    Result := 'An unrelated CopyWiz executable already exists in the destination folder.'
   else if RegQueryStringValue(HKCU, InstallerKey, OwnedPathEntry, PreviousDir) and
     (CompareText(PreviousDir, AppDir) <> 0) then
     Result := 'Uninstall the existing CopyWiz before installing it in another folder.'
