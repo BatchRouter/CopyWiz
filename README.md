@@ -1,12 +1,6 @@
-# CopyWiz
+<h1><img src=".github/wiz-mark.svg" width="42" height="42" alt=""> CopyWiz</h1>
 
-Copy files and folders on Windows, macOS and Linux, verify the bytes on request, and see what metadata the destination preserved. Made by [BatchRouter](https://batchrouter.com).
-
-[Install](#install) · [Website](https://batchrouter.github.io/CopyWiz/) · [Downloads](https://github.com/BatchRouter/CopyWiz/releases/latest) · [Benchmarks](#the-race) · [Wiz suite](https://batchrouter.github.io/StartWiz/)
-
-![CopyWiz copies a Photos folder and reports three verified files with zero mismatches.](docs/media/readme.png)
-
-In this generated example, `cwz copy --verify ./Photos ./Photos-verified` reports `verified: 3 files, 0 mismatches` with CopyWiz 0.3.0 on Windows.
+Copy a folder, verify every byte, and see which file metadata made it to the other side.
 
 ## Install
 
@@ -16,27 +10,25 @@ In this generated example, `cwz copy --verify ./Photos ./Photos-verified` report
 irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex
 ```
 
-If you already use [Scoop](https://scoop.sh/), install the Windows x64 or arm64 release from the StartWiz catalog.
+**macOS 11 or later · Intel or Apple Silicon, and Linux x64 or ARM64**
+
+Use curl, sh, tar, install and sha256sum or shasum.
+
+```sh
+curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh
+```
+
+**Windows x64 or ARM64 · alternative with Scoop**
 
 ```powershell
 scoop install https://raw.githubusercontent.com/BatchRouter/StartWiz/main/bucket/copywiz.json
 ```
-
-**macOS 11 or later**, on Apple Silicon or Intel, from Terminal with `curl` and `sh`.
-
-```sh
-curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh
-```
-
-**Linux x64 and arm64**, from a shell with `curl`, `tar`, `install` and either `sha256sum` or `shasum`.
-
-```sh
-curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh
-```
-
 These commands install the current public release and verify the downloaded package's [SHA-256 checksum](https://github.com/BatchRouter/CopyWiz/releases/latest/download/SHA256SUMS). Windows installs both commands and the C SDK in `%LOCALAPPDATA%\Programs\CopyWiz` and updates your user PATH. Open a new PowerShell window and run `cwz --version`. The macOS and Linux script installs both commands in `~/.local/bin`. If needed, add that directory to PATH with `export PATH="$HOME/.local/bin:$PATH"`.
 
 Native packages and portable archives also include the C library and header. The macOS and Linux shell installer installs the commands and licenses.
+
+<details>
+<summary>All platform downloads and installer options</summary>
 
 | System | Native packages | Portable archive |
 | --- | --- | --- |
@@ -54,6 +46,14 @@ Native packages and portable archives also include the C library and header. The
 - On Debian or Ubuntu, install the downloaded package with `sudo apt install ./copywiz-linux-x64.deb`. On Fedora, run `sudo dnf install ./copywiz-linux-x64.rpm`. Substitute the arm64 file name on an arm64 system.
 - To pin Windows to v0.4.0, use `& ([scriptblock]::Create((irm https://github.com/BatchRouter/CopyWiz/releases/download/v0.4.0/install.ps1))) -Version v0.4.0`. Use `-InstallDir PATH` and `-NoPathUpdate` for a custom location. The `irm | iex` form accepts `COPYWIZ_INSTALL_DIR` and `COPYWIZ_NO_PATH_UPDATE=1`.
 - To pin macOS or Linux to v0.4.0, download the [versioned shell installer](https://github.com/BatchRouter/CopyWiz/releases/download/v0.4.0/install.sh) and run `sh install.sh --version v0.4.0`.
+
+</details>
+
+[Website](https://batchrouter.github.io/CopyWiz/) · [Downloads](https://github.com/BatchRouter/CopyWiz/releases) · [Docs](https://batchrouter.github.io/DocWiz/copywiz/) · [Contribute](CONTRIBUTING.md)
+
+![CopyWiz copies a Photos folder and reports three verified files with zero mismatches.](docs/media/readme.png)
+
+In this generated example, `cwz copy --verify ./Photos ./Photos-verified` reports `verified: 3 files, 0 mismatches` with CopyWiz 0.3.0 on Windows.
 
 ## Quick start
 
