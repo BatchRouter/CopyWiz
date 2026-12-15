@@ -4,6 +4,14 @@
 
 ## Install
 
+**[Download the universal installer for CopyWiz (.ewz)](https://github.com/BatchRouter/StartWiz/releases/latest/download/CopyWiz-Setup.ewz)**
+
+Windows x64 and ARM64 · macOS Intel and Apple Silicon · Linux x64 and ARM64.
+
+Open the file with [ExeWiz](https://github.com/BatchRouter/ExeWiz). StartWiz opens with CopyWiz selected and downloads it after you confirm. You can also use a native download below. [Installer SHA-256 checksums](https://github.com/BatchRouter/StartWiz/releases/latest/download/SHA256SUMS)
+
+---
+
 **Windows x64 and arm64**, from PowerShell 5.1 or later.
 
 ```powershell
