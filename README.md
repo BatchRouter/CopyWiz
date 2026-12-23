@@ -53,9 +53,9 @@ Native packages and portable archives also include the C library and header. The
 - The Windows executables and Setup are unsigned, so SmartScreen may show a prompt. Each release lists SHA-256 checksums so you can verify a download first.
 - On macOS, open the disk image and launch `CopyWiz.pkg`, or download the PKG directly. The package installs in `/usr/local` and may request an administrator password. The installer package is unsigned and the binaries are ad-hoc signed.
 - On Debian or Ubuntu, install the downloaded package with `sudo apt install ./copywiz-linux-x64.deb`. On Fedora, run `sudo dnf install ./copywiz-linux-x64.rpm`. Substitute the arm64 file name on an arm64 system.
-- To use the Linux AppImage, make it executable with `chmod +x` and open it. It needs no installation or administrator rights. Run `./copywiz-linux-x64.AppImage cwz` for the terminal command. If your system has no FUSE, add `--appimage-extract-and-run` as the first argument.
-- To pin Windows to v0.5.1, use `& ([scriptblock]::Create((irm https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.1/install.ps1))) -Version v0.5.1`. Use `-InstallDir PATH` and `-NoPathUpdate` for a custom location. The `irm | iex` form accepts `COPYWIZ_INSTALL_DIR` and `COPYWIZ_NO_PATH_UPDATE=1`.
-- To pin macOS or Linux to v0.5.1, download the [versioned shell installer](https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.1/install.sh) and run `sh install.sh --version v0.5.1`.
+- To use the Linux AppImage, make it executable with `chmod +x` and open it. It needs no installation or administrator rights. Run `./copywiz-linux-x64.AppImage cwz` for the terminal command. If your system has no FUSE, add `--appimage-extract-and-run` as the first argument. AppImage tools such as [AppManager](https://github.com/kem-a/AppManager) and [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) can update it to the latest release.
+- To pin Windows to v0.5.2, use `& ([scriptblock]::Create((irm https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.2/install.ps1))) -Version v0.5.2`. Use `-InstallDir PATH` and `-NoPathUpdate` for a custom location. The `irm | iex` form accepts `COPYWIZ_INSTALL_DIR` and `COPYWIZ_NO_PATH_UPDATE=1`.
+- To pin macOS or Linux to v0.5.2, download the [versioned shell installer](https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.2/install.sh) and run `sh install.sh --version v0.5.2`.
 
 </details>
 

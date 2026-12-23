@@ -38,7 +38,8 @@ else
     cp -a "$stage/pkg" "$stage/appimage"
     rm -r "$stage/appimage/lib" "$stage/appimage/include"
     bash "$root/packaging/appimage.sh" "$stage/appimage" "$root/packaging/com.batchrouter.CopyWiz.desktop" \
-        "$root/site/assets/copywiz.svg" copywiz-desktop "${platform#linux-}" "$out/copywiz-$platform.AppImage"
+        "$root/site/assets/copywiz.svg" copywiz-desktop "${platform#linux-}" "$version" CopyWiz \
+        "$out/copywiz-$platform.AppImage"
 
     deb="$stage/deb"
     mkdir -p "$deb/DEBIAN" "$deb/usr/bin" "$deb/usr/lib" "$deb/usr/include" "$deb/usr/share/doc/copywiz"
