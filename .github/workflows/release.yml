@@ -55,7 +55,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rpm libegl1-mesa-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev
+          sudo apt-get install -y --no-install-recommends rpm squashfs-tools fuse3 desktop-file-utils xvfb xauth xdotool libgl1-mesa-dri libxkbcommon-x11-0 libegl1-mesa-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev
       - name: Check release version
         shell: pwsh
         run: |
@@ -130,7 +130,9 @@ jobs:
     name: Verify the release asset set
     needs: [native, universal]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
+    outputs:
+      manifest: ${{ steps.manifest.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,9 +148,11 @@ jobs:
           cp install.ps1 install.sh dist/
           cd dist
           assets=(
+            copywiz-linux-arm64.AppImage
             copywiz-linux-arm64.deb
             copywiz-linux-arm64.rpm
             copywiz-linux-arm64.tar.gz
+            copywiz-linux-x64.AppImage
             copywiz-linux-x64.deb
             copywiz-linux-x64.rpm
             copywiz-linux-x64.tar.gz
@@ -175,12 +179,21 @@ jobs:
               grep -Fq "/$asset" "$guide" || { echo "Missing download link for $asset in $guide" >&2; exit 1; }
             done
           done
+      - name: Build and verify the EWZ installer
+        uses: BatchRouter/CoreWiz/scripts/ewz@64f43f788dd660871375f07b15094f3ffebe3be3
+        with:
+          product: CopyWiz
+      - name: Record the final checksum list
+        id: manifest
+        run: echo "digest=$(sha256sum dist/SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         with:
-          name: copywiz-release-assets
+          name: release-with-ewz
           path: dist/*
+          compression-level: 0
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
 
   release:
@@ -200,8 +213,17 @@ jobs:
         run: git merge-base --is-ancestor HEAD origin/main
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: copywiz-release-assets
+          name: release-with-ewz
           path: dist
+      - name: Check the release handoff
+        working-directory: dist
+        env:
+          EXPECTED: ${{ needs.verify.outputs.manifest }}
+        run: |
+          echo "$EXPECTED  SHA256SUMS" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+          test -s CopyWiz-Setup.ewz
+          diff -u <(awk '{print $2}' SHA256SUMS | LC_ALL=C sort) <(find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort)
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
