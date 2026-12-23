@@ -2,7 +2,7 @@
 # Package CopyWiz for macOS or Linux.
 #   bash packaging/package.sh <version> <platform> <target> <outdir>
 # platform: linux-x64 | linux-arm64 | macos-apple-silicon | macos-intel
-# Produces a portable tar archive plus native DEB/RPM or macOS Installer packages.
+# Produces a portable tar archive plus a Linux AppImage, DEB and RPM or macOS Installer packages.
 set -euo pipefail
 version=$1 platform=$2 target=$3 out=$4
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -34,6 +34,12 @@ if [[ "$platform" == macos-* ]]; then
     bash "$root/packaging/macos-pkg.sh" "$version" "$platform" "$stage/pkg" "$out"
 else
     case "$platform" in linux-x64) deb_arch=amd64 rpm_arch=x86_64 ;; linux-arm64) deb_arch=arm64 rpm_arch=aarch64 ;; esac
+    # The AppImage runs the apps; the C SDK stays in the other packages.
+    cp -a "$stage/pkg" "$stage/appimage"
+    rm -r "$stage/appimage/lib" "$stage/appimage/include"
+    bash "$root/packaging/appimage.sh" "$stage/appimage" "$root/packaging/com.batchrouter.CopyWiz.desktop" \
+        "$root/site/assets/copywiz.svg" copywiz-desktop "${platform#linux-}" "$out/copywiz-$platform.AppImage"
+
     deb="$stage/deb"
     mkdir -p "$deb/DEBIAN" "$deb/usr/bin" "$deb/usr/lib" "$deb/usr/include" "$deb/usr/share/doc/copywiz"
     install -m 755 "$cli/copywiz" "$cli/cwz" "$desktop" "$deb/usr/bin/"

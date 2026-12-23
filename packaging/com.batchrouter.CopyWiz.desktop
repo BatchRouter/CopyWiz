@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=CopyWiz
+Comment=Copy files and folders and verify the result
+Exec=copywiz-desktop
+Icon=com.batchrouter.CopyWiz
+Terminal=false
+Categories=Utility;FileTools;
