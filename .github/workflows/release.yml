@@ -55,7 +55,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rpm squashfs-tools fuse3 desktop-file-utils xvfb xauth xdotool libgl1-mesa-dri libxkbcommon-x11-0 libegl1-mesa-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev
+          sudo apt-get install -y --no-install-recommends rpm squashfs-tools zsync fuse3 desktop-file-utils xvfb xauth xdotool libgl1-mesa-dri libxkbcommon-x11-0 libegl1-mesa-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev
       - name: Check release version
         shell: pwsh
         run: |
@@ -149,10 +149,12 @@ jobs:
           cd dist
           assets=(
             copywiz-linux-arm64.AppImage
+            copywiz-linux-arm64.AppImage.zsync
             copywiz-linux-arm64.deb
             copywiz-linux-arm64.rpm
             copywiz-linux-arm64.tar.gz
             copywiz-linux-x64.AppImage
+            copywiz-linux-x64.AppImage.zsync
             copywiz-linux-x64.deb
             copywiz-linux-x64.rpm
             copywiz-linux-x64.tar.gz
@@ -175,6 +177,8 @@ jobs:
           diff -u <(printf '%s\n' "${assets[@]}" | LC_ALL=C sort) <(printf '%s\n' * | LC_ALL=C sort)
           sha256sum "${assets[@]}" > SHA256SUMS
           for asset in "${assets[@]}" SHA256SUMS; do
+            # Update tools find this file by its embedded pattern.
+            if [[ "$asset" == *.zsync ]]; then continue; fi
             for guide in ../README.md ../site/index.html "../docs/releases/$version.md"; do
               grep -Fq "/$asset" "$guide" || { echo "Missing download link for $asset in $guide" >&2; exit 1; }
             done
