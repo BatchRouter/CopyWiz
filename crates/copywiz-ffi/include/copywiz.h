@@ -40,7 +40,8 @@ CwzCancel   *cwz_cancel_new(void);
 void        cwz_cancel_trigger(const CwzCancel *c);   /* safe to call from another thread */
 void        cwz_cancel_free(CwzCancel *c);
 
-/* Paths are UTF-8. opts, cancel and out may be NULL. Blocks until done. */
+/* Paths are UTF-8. opts, cancel and out may be NULL. Blocks until done. `out` is always filled in
+   (with zeros and a NULL json on CWZ_ERR_*). */
 int32_t     cwz_copy(const char *src, const char *dst, const CwzOptions *opts,
                     const CwzCancel *cancel, CwzSummary *out);
 void        cwz_string_free(char *s);

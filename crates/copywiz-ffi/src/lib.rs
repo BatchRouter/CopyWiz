@@ -90,6 +90,10 @@ pub unsafe extern "C" fn cwz_copy(
     cancel: *const CwzCancel,
     out: *mut CwzSummary,
 ) -> i32 {
+    // Callers free `out.json` whatever the result, so it must never keep an uninitialized pointer.
+    if !out.is_null() {
+        out.write(CwzSummary::default());
+    }
     let run = || -> i32 {
         let (Some(src), Some(dst)) = (cstr(src), cstr(dst)) else { return CWZ_ERR_ARGS };
         let mut o = Options::default();
@@ -142,4 +146,20 @@ unsafe fn cstr<'a>(p: *const c_char) -> Option<&'a str> {
         return None;
     }
     CStr::from_ptr(p).to_str().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_copy_fills_in_the_summary() {
+        let mut out = std::mem::MaybeUninit::<CwzSummary>::uninit();
+        let null = std::ptr::null();
+        // SAFETY: null paths are allowed and `out` points to writable memory.
+        let code = unsafe { cwz_copy(null, null, null.cast(), null.cast(), out.as_mut_ptr()) };
+        assert_eq!(code, CWZ_ERR_ARGS);
+        // SAFETY: cwz_copy always fills in `out`.
+        assert!(unsafe { out.assume_init() }.json.is_null());
+    }
 }
