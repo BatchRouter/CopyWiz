@@ -24,11 +24,7 @@ pub struct Gate {
 
 impl Gate {
     pub fn new(limit: usize) -> Self {
-        Gate {
-            limit: AtomicUsize::new(limit.max(1)),
-            active: Mutex::new(0),
-            cv: Condvar::new(),
-        }
+        Gate { limit: AtomicUsize::new(limit.max(1)), active: Mutex::new(0), cv: Condvar::new() }
     }
     pub fn acquire(&self) {
         let mut a = self.active.lock().unwrap();
@@ -69,22 +65,12 @@ pub struct Climber {
 
 impl Climber {
     pub fn new(start: usize, max: usize) -> Self {
-        Climber {
-            max,
-            best_rate: 0.0,
-            best_limit: start.max(1),
-            slow_start: true,
-            probe_up: true,
-        }
+        Climber { max, best_rate: 0.0, best_limit: start.max(1), slow_start: true, probe_up: true }
     }
 
     fn step(&self, from: usize) -> usize {
         let step = (from / 6).max(1);
-        if self.probe_up {
-            (from + step).min(self.max)
-        } else {
-            from.saturating_sub(step).max(1)
-        }
+        if self.probe_up { (from + step).min(self.max) } else { from.saturating_sub(step).max(1) }
     }
 
     /// Given the limit that was in force and the rate it achieved, the next limit to try.
@@ -146,9 +132,7 @@ pub fn control(
                 return trace;
             }
             let el = t0.elapsed();
-            if (el >= Duration::from_millis(300) && completed() - c0 >= 2 * limit as u64)
-                || el >= Duration::from_secs(10)
-            {
+            if (el >= Duration::from_millis(300) && completed() - c0 >= 2 * limit as u64) || el >= Duration::from_secs(10) {
                 break;
             }
         }
@@ -168,11 +152,7 @@ mod tests {
     /// Throughput rises to a peak at 8 workers and collapses beyond, like the measured knee.
     fn knee(n: usize) -> f64 {
         let n = n as f64;
-        if n <= 8.0 {
-            n * 100.0
-        } else {
-            (800.0 - (n - 8.0) * 60.0).max(10.0)
-        }
+        if n <= 8.0 { n * 100.0 } else { (800.0 - (n - 8.0) * 60.0).max(10.0) }
     }
 
     fn run(start: usize, max: usize, rate: impl Fn(usize) -> f64, steps: usize) -> Vec<usize> {

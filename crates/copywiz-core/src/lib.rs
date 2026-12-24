@@ -5,15 +5,15 @@
 //! back down the ladder on failure, optionally verifies with BLAKE3, and the returned [`Summary`]
 //! says exactly what was done and what was not preserved.
 
-mod diskorder;
-pub mod govern;
-mod json;
-mod live;
 pub mod medium;
-mod meta;
 pub mod plan;
 #[path = "io.rs"]
 mod prim;
+mod meta;
+mod json;
+mod diskorder;
+pub mod govern;
+mod live;
 
 use live::Meter;
 use plan::{choose_strategy, fallback, FileFacts, PlanConfig, Strategy};
@@ -117,8 +117,7 @@ impl Order {
 
 impl Options {
     fn cancelled(&self) -> bool {
-        self.cancel.as_ref().is_some_and(|c| c.load(Relaxed))
-            || self.live.as_ref().is_some_and(|l| l.is_stopped())
+        self.cancel.as_ref().is_some_and(|c| c.load(Relaxed)) || self.live.as_ref().is_some_and(|l| l.is_stopped())
     }
 
     /// The scan met a file.
@@ -206,10 +205,7 @@ pub struct Summary {
 impl Summary {
     /// Every file was copied without an error. False as well when a cancelled run left files out.
     pub fn ok(&self) -> bool {
-        self.files_copied == self.files_total
-            && self.files_failed == 0
-            && self.verify_mismatches == 0
-            && self.errors_total == 0
+        self.files_copied == self.files_total && self.files_failed == 0 && self.verify_mismatches == 0 && self.errors_total == 0
     }
 }
 
@@ -274,20 +270,11 @@ impl Shared<'_> {
         let mut g = self.errors.lock().unwrap();
         g.1 += 1;
         if g.0.len() < 1000 {
-            g.0.push(FileError {
-                path: path.display().to_string(),
-                op,
-                message: e.to_string(),
-            });
+            g.0.push(FileError { path: path.display().to_string(), op, message: e.to_string() });
         }
     }
     fn drop_count(&self, what: &str) {
-        *self
-            .dropped
-            .lock()
-            .unwrap()
-            .entry(what.to_string())
-            .or_default() += 1;
+        *self.dropped.lock().unwrap().entry(what.to_string()).or_default() += 1;
     }
     fn cancelled(&self) -> bool {
         self.opts.cancelled()
@@ -306,19 +293,13 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         // times and permissions (a link's own permissions let everybody write).
         let target = fs::metadata(src).ok();
         if target.as_ref().is_some_and(fs::Metadata::is_dir) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "the source is a link to a folder: name the folder itself",
-            ));
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "the source is a link to a folder: name the folder itself"));
         }
         src_meta = target.filter(fs::Metadata::is_file).unwrap_or(src_meta);
     }
     // Reading a pipe can wait forever and a device can have no end.
     if fs::metadata(src).is_ok_and(|m| !m.is_file() && !m.is_dir()) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "the source is not a file or a folder: name a file or a folder",
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "the source is not a file or a folder: name a file or a folder"));
     }
     let is_dir = src_meta.is_dir();
     let streaming = is_dir && opts.pipeline;
@@ -358,22 +339,11 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
             }
         }
         if !streaming {
-            scan_tree(
-                src,
-                dst,
-                &mut scan,
-                &mut |_| {},
-                None,
-                order == Order::Disk,
-                opts,
-            );
+            scan_tree(src, dst, &mut scan, &mut |_| {}, None, order == Order::Disk, opts);
         }
     } else {
         let target = if existed {
-            dst.join(
-                src.file_name()
-                    .ok_or_else(|| io::Error::other("source has no file name"))?,
-            )
+            dst.join(src.file_name().ok_or_else(|| io::Error::other("source has no file name"))?)
         } else {
             dst.to_path_buf()
         };
@@ -383,33 +353,16 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
             fs::create_dir_all(parent)?;
         }
-        let job = FileJob {
-            src: src.to_path_buf(),
-            dst: target,
-            size: src_meta.len(),
-            meta: src_meta.clone(),
-            key: 0,
-        };
+        let job = FileJob { src: src.to_path_buf(), dst: target, size: src_meta.len(), meta: src_meta.clone(), key: 0 };
         opts.found(&job);
         scan.files.push(job);
     }
     let t_scan = start.elapsed().as_secs_f64();
 
-    let volume_probe = if is_dir {
-        dst.to_path_buf()
-    } else {
-        scan.files[0]
-            .dst
-            .parent()
-            .map_or(dst.to_path_buf(), Path::to_path_buf)
-    };
+    let volume_probe = if is_dir { dst.to_path_buf() } else { scan.files[0].dst.parent().map_or(dst.to_path_buf(), Path::to_path_buf) };
     let dst_medium = medium::detect(&volume_probe);
     let threads = if opts.threads == 0 {
-        plan::auto_threads(
-            src_medium,
-            dst_medium,
-            std::thread::available_parallelism().map_or(4, |n| n.get()),
-        )
+        plan::auto_threads(src_medium, dst_medium, std::thread::available_parallelism().map_or(4, |n| n.get()))
     } else {
         opts.threads
     };
@@ -443,11 +396,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         fresh: made,
         mine: Mutex::default(),
         unlocked: Mutex::default(),
-        cfg: PlanConfig {
-            allow_clone: opts.allow_clone,
-            verify: opts.verify,
-            chunk_threshold: opts.chunk_threshold,
-        },
+        cfg: PlanConfig { allow_clone: opts.allow_clone, verify: opts.verify, chunk_threshold: opts.chunk_threshold },
         same_volume: same_volume(src, &volume_probe),
         src_medium,
         dst_medium,
@@ -466,10 +415,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         errors: Mutex::new((Vec::new(), 0)),
     };
 
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .map_err(io::Error::other)?;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(io::Error::other)?;
     let t_mkdir;
     if streaming {
         // Scanner thread walks the tree, creates folders as it meets them (parents come first)
@@ -480,19 +426,11 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
             let scanner = sc.spawn(move || {
                 let mut s2 = Scan::default();
                 let mut created = Vec::new();
-                scan_tree(
-                    src,
-                    dst,
-                    &mut s2,
-                    &mut |job: FileJob| {
-                        sh.files_total.fetch_add(1, Relaxed);
-                        sh.bytes_total.fetch_add(job.size, Relaxed);
-                        let _ = tx.send(job);
-                    },
-                    Some(&mut created),
-                    false,
-                    opts,
-                );
+                scan_tree(src, dst, &mut s2, &mut |job: FileJob| {
+                    sh.files_total.fetch_add(1, Relaxed);
+                    sh.bytes_total.fetch_add(job.size, Relaxed);
+                    let _ = tx.send(job);
+                }, Some(&mut created), false, opts);
                 (s2, created)
             });
             pool.install(|| rx.into_iter().par_bridge().for_each(|job| work(sh, &job)));
@@ -507,42 +445,29 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         let created = Mutex::new(Vec::new());
         let mut by_depth: BTreeMap<usize, Vec<&(PathBuf, fs::Metadata)>> = BTreeMap::new();
         for dir in &scan.dirs {
-            by_depth
-                .entry(dir.0.components().count())
-                .or_default()
-                .push(dir);
+            by_depth.entry(dir.0.components().count()).or_default().push(dir);
         }
         pool.install(|| {
             for level in by_depth.values() {
-                level
-                    .par_iter()
-                    .for_each(|(d, m)| match create_dir(d, m, opts) {
-                        Ok(()) => created.lock().unwrap().push(d.clone()),
-                        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && d.is_dir() => {}
-                        Err(e) => shared.error(d, "mkdir", &e),
-                    });
+                level.par_iter().for_each(|(d, m)| match create_dir(d, m, opts) {
+                    Ok(()) => created.lock().unwrap().push(d.clone()),
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists && d.is_dir() => {}
+                    Err(e) => shared.error(d, "mkdir", &e),
+                });
             }
         });
         made_dirs.extend(created.into_inner().unwrap());
         t_mkdir = start.elapsed().as_secs_f64();
         match order {
             // Biggest first: a giant file started last would leave every other thread idle at the end.
-            Order::SizeDesc => scan
-                .files
-                .sort_unstable_by_key(|f| std::cmp::Reverse(f.size)),
+            Order::SizeDesc => scan.files.sort_unstable_by_key(|f| std::cmp::Reverse(f.size)),
             Order::Walk => {}
             // Stable: files with no key (u64::MAX) keep walk order at the end.
             Order::Disk => scan.files.sort_by_key(|f| f.key),
             Order::BigThenWalk => {
                 let t = opts.chunk_threshold;
                 // Stable sort keeps walk order inside each group.
-                scan.files.sort_by_key(|f| {
-                    if f.size >= t {
-                        (0, std::cmp::Reverse(f.size))
-                    } else {
-                        (1, std::cmp::Reverse(0))
-                    }
-                });
+                scan.files.sort_by_key(|f| if f.size >= t { (0, std::cmp::Reverse(f.size)) } else { (1, std::cmp::Reverse(0)) });
             }
         }
         let sh = &shared;
@@ -560,10 +485,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
                         &gate,
                         max,
                         &finished,
-                        || {
-                            sh.files_done.load(Relaxed) as f64
-                                + sh.bytes_done.load(Relaxed) as f64 / 262_144.0
-                        },
+                        || sh.files_done.load(Relaxed) as f64 + sh.bytes_done.load(Relaxed) as f64 / 262_144.0,
                         || sh.files_done.load(Relaxed),
                     )
                 });
@@ -629,11 +551,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         }
     }
     if !shared.fresh {
-        shared
-            .mine
-            .lock()
-            .unwrap()
-            .extend(made_dirs.iter().filter_map(|d| name_id(d)));
+        shared.mine.lock().unwrap().extend(made_dirs.iter().filter_map(|d| name_id(d)));
     }
     let hardlinks_created = make_hardlinks(&shared, &scan.hardlinks);
     let symlinks_created = make_symlinks(&shared, &scan.symlinks);
@@ -641,23 +559,15 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     // Directory timestamps last, after every child exists (creating children changes a
     // directory's mtime; setting a child's times does not). Order between folders doesn't matter.
     pool.install(|| {
-        scan.dirs
-            .par_iter()
-            .filter(|(d, _)| made_dirs.contains(d))
-            .for_each(|(d, m)| {
-                if let Err(e) = meta::apply(d, m, opts.preserve_times, opts.preserve_permissions) {
-                    shared.drop_count("dir_metadata_not_applied");
-                    shared.error(d, "dir-metadata", &e);
-                }
-            })
+        scan.dirs.par_iter().filter(|(d, _)| made_dirs.contains(d)).for_each(|(d, m)| {
+            if let Err(e) = meta::apply(d, m, opts.preserve_times, opts.preserve_permissions) {
+                shared.drop_count("dir_metadata_not_applied");
+                shared.error(d, "dir-metadata", &e);
+            }
+        })
     });
     if made {
-        if let Err(e) = meta::apply(
-            dst,
-            &src_meta,
-            opts.preserve_times,
-            opts.preserve_permissions,
-        ) {
+        if let Err(e) = meta::apply(dst, &src_meta, opts.preserve_times, opts.preserve_permissions) {
             shared.error(dst, "dir-metadata", &e);
         }
     }
@@ -678,61 +588,36 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         verified_files: shared.verified.load(Relaxed),
         verify_mismatches: shared.mismatches.load(Relaxed),
         elapsed_secs: elapsed,
-        throughput_mb_s: if elapsed > 0.0 {
-            bytes as f64 / elapsed / 1e6
-        } else {
-            0.0
-        },
+        throughput_mb_s: if elapsed > 0.0 { bytes as f64 / elapsed / 1e6 } else { 0.0 },
         threads: final_threads,
         governor,
         src_medium: Some(shared.src_medium),
         dst_medium: Some(shared.dst_medium),
         strategies: {
-            let names = [
-                "clone",
-                "os_copy",
-                "buffered",
-                "chunked",
-                "verify_inline",
-                "verify_reopen",
-            ];
-            names
-                .iter()
-                .zip(&shared.counts)
-                .filter_map(|(n, c)| {
-                    let v = c.load(Relaxed);
-                    (v > 0).then(|| (n.to_string(), v))
-                })
-                .collect()
+            let names = ["clone", "os_copy", "buffered", "chunked", "verify_inline", "verify_reopen"];
+            names.iter().zip(&shared.counts).filter_map(|(n, c)| {
+                let v = c.load(Relaxed);
+                (v > 0).then(|| (n.to_string(), v))
+            }).collect()
         },
         dropped: shared.dropped.into_inner().unwrap(),
         limitations: meta::limitations(),
         errors,
         errors_total,
-        phases: vec![
-            ("scan", t_scan),
-            ("mkdir", t_mkdir - t_scan),
-            ("copy", t_copy - t_mkdir),
-            ("finish", elapsed - t_copy),
-        ],
+        phases: vec![("scan", t_scan), ("mkdir", t_mkdir - t_scan), ("copy", t_copy - t_mkdir), ("finish", elapsed - t_copy)],
     })
 }
 
 /// Errors worth retrying: they often clear up on their own within moments.
 fn is_transient(e: &io::Error) -> bool {
     use io::ErrorKind::*;
-    if matches!(
-        e.kind(),
-        Interrupted | TimedOut | ConnectionReset | ConnectionAborted | WouldBlock
-    ) {
+    if matches!(e.kind(), Interrupted | TimedOut | ConnectionReset | ConnectionAborted | WouldBlock) {
         return true;
     }
     // Windows: a file in use is often reported as access denied. ERROR_SHARING_VIOLATION 32,
     // ERROR_LOCK_VIOLATION 33, ERROR_NETNAME_DELETED 64, ERROR_UNEXP_NET_ERR 59,
     // ERROR_SEM_TIMEOUT 121, ERROR_DELETE_PENDING 303.
-    cfg!(windows)
-        && (e.kind() == PermissionDenied
-            || matches!(e.raw_os_error(), Some(32 | 33 | 59 | 64 | 121 | 303)))
+    cfg!(windows) && (e.kind() == PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33 | 59 | 64 | 121 | 303)))
 }
 
 /// One file, as run by a worker thread.
@@ -754,9 +639,7 @@ fn work(sh: &Shared, job: &FileJob) {
     for attempt in 0..sh.opts.retries {
         match &result {
             Err((_, e)) if is_transient(e) && !sh.cancelled() => {
-                std::thread::sleep(std::time::Duration::from_millis(
-                    100 << (2 * attempt.min(4)),
-                ));
+                std::thread::sleep(std::time::Duration::from_millis(100 << (2 * attempt.min(4))));
                 sh.retried.fetch_add(1, Relaxed);
                 result = copy_one(sh, job, &meter);
             }
@@ -806,14 +689,8 @@ enum Way {
 fn temp_name(dst: &Path) -> PathBuf {
     static COUNT: AtomicU64 = AtomicU64::new(0);
     // The time tells apart two computers that write to one share with the same process number.
-    let now = std::time::UNIX_EPOCH
-        .elapsed()
-        .map_or(0, |d| d.subsec_nanos());
-    dst.with_file_name(format!(
-        ".copywiz-{}-{now:x}-{}",
-        std::process::id(),
-        COUNT.fetch_add(1, Relaxed)
-    ))
+    let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.subsec_nanos());
+    dst.with_file_name(format!(".copywiz-{}-{now:x}-{}", std::process::id(), COUNT.fetch_add(1, Relaxed)))
 }
 
 /// Create the empty file a copy is written into. It fails when the name is taken.
@@ -830,29 +707,19 @@ fn claim(sh: &Shared, job: &FileJob, out: &Path, replacing: bool) -> io::Result<
     });
     #[cfg(not(unix))]
     let _ = (sh, replacing);
-    done.map_err(|e| {
-        if e.kind() == io::ErrorKind::AlreadyExists {
-            taken_error()
-        } else {
-            e
-        }
-    })
+    done.map_err(|e| if e.kind() == io::ErrorKind::AlreadyExists { taken_error() } else { e })
 }
 
 /// Let us write in the folder of `file` until the copy is done. Only its owner can.
 #[cfg(unix)]
 fn unlock(sh: &Shared, file: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    let Some(dir) = file.parent() else {
-        return false;
-    };
+    let Some(dir) = file.parent() else { return false };
     let mut unlocked = sh.unlocked.lock().unwrap();
     if unlocked.iter().any(|(d, _)| d == dir) {
         return true;
     }
-    let Ok(rights) = fs::metadata(dir).map(|m| m.permissions()) else {
-        return false;
-    };
+    let Ok(rights) = fs::metadata(dir).map(|m| m.permissions()) else { return false };
     let open = fs::Permissions::from_mode(rights.mode() | 0o200);
     if rights.mode() & 0o200 != 0 || fs::set_permissions(dir, open).is_err() {
         return false;
@@ -899,10 +766,7 @@ fn check(
             sh.verified.fetch_add(1, Relaxed);
             if a != b {
                 sh.mismatches.fetch_add(1, Relaxed);
-                return Err((
-                    "verify",
-                    io::Error::new(io::ErrorKind::InvalidData, "BLAKE3 mismatch after copy"),
-                ));
+                return Err(("verify", io::Error::new(io::ErrorKind::InvalidData, "BLAKE3 mismatch after copy")));
             }
             Ok(())
         }
@@ -974,11 +838,7 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
         clear_target(job).map_err(|e| ("prepare", e))?;
     }
     // What the finished copy replaces. A folder made by this run had nothing in it.
-    let old = if sh.fresh {
-        None
-    } else {
-        fs::symlink_metadata(&job.dst).ok()
-    };
+    let old = if sh.fresh { None } else { fs::symlink_metadata(&job.dst).ok() };
     let way = match &old {
         _ if sh.fresh => Way::New,
         // A link, a device or a folder is written to as it is.
@@ -992,10 +852,7 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
         src_medium: sh.src_medium,
         dst_medium: sh.dst_medium,
     };
-    let mut strategy = sh
-        .opts
-        .force_strategy
-        .unwrap_or_else(|| choose_strategy(&facts, &sh.cfg));
+    let mut strategy = sh.opts.force_strategy.unwrap_or_else(|| choose_strategy(&facts, &sh.cfg));
     if meta::has_setid(&job.meta) {
         // The clone and OS copies would briefly give the new file these bits under our own user.
         strategy = Strategy::Buffered;
@@ -1003,28 +860,19 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
     let mut times_done = false;
     let mut inline_pair: Option<(blake3::Hash, blake3::Hash)> = None;
     let (out, digest, handle) = loop {
-        let out = if way == Way::Beside {
-            temp_name(&job.dst)
-        } else {
-            job.dst.clone()
-        };
+        let out = if way == Way::Beside { temp_name(&job.dst) } else { job.dst.clone() };
         // The other ways of copying write over what has the name, so take a free one first.
         // A clone, and the OS copy of Windows, refuse a taken name by themselves.
-        let claimed = way != Way::Through
-            && strategy != Strategy::Clone
-            && !(cfg!(windows) && strategy == Strategy::OsCopy);
+        let claimed = way != Way::Through && strategy != Strategy::Clone && !(cfg!(windows) && strategy == Strategy::OsCopy);
         if claimed {
             claim(sh, job, &out, old.is_some()).map_err(|e| ("copy", e))?;
         }
         let attempt = match strategy {
-            Strategy::Clone if way == Way::Through => {
-                prim::clone_file(&job.src, &out).map(|()| (None, None))
-            }
+            Strategy::Clone if way == Way::Through => prim::clone_file(&job.src, &out).map(|()| (None, None)),
             Strategy::Clone => reflink_copy::reflink(&job.src, &out).map(|()| (None, None)),
             Strategy::OsCopy => {
                 // Unbuffered only between local disks: over SMB it is reported to hurt.
-                let local = sh.src_medium != medium::Medium::Network
-                    && sh.dst_medium != medium::Medium::Network;
+                let local = sh.src_medium != medium::Medium::Network && sh.dst_medium != medium::Medium::Network;
                 let unbuffered = local && job.size >= sh.opts.unbuffered_threshold;
                 let how = prim::WinCopy {
                     unbuffered,
@@ -1040,32 +888,15 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
                     (None, None)
                 })
             }
-            Strategy::Buffered => prim::buffered_copy(
-                &job.src,
-                &out,
-                &job.meta,
-                job.size,
-                sh.opts.verify,
-                sh.opts.win_src_flags,
-                meter,
-            )
-            .map(|(pair, f)| {
+            Strategy::Buffered => prim::buffered_copy(&job.src, &out, &job.meta, job.size, sh.opts.verify, sh.opts.win_src_flags, meter).map(|(pair, f)| {
                 // Both digests came back from open handles: no reopen needed to verify.
                 if let Some((Digest::Whole(a), b)) = pair {
                     inline_pair = Some((a, b));
                 }
                 (None, Some(f))
             }),
-            Strategy::Chunked => prim::chunked_copy(
-                &job.src,
-                &out,
-                &job.meta,
-                job.size,
-                sh.opts.chunk_size,
-                sh.opts.verify,
-                meter,
-            )
-            .map(|(d, f)| (d, Some(f))),
+            Strategy::Chunked => prim::chunked_copy(&job.src, &out, &job.meta, job.size, sh.opts.chunk_size, sh.opts.verify, meter)
+                .map(|(d, f)| (d, Some(f))),
         };
         match attempt {
             Ok((digest, handle)) => break (out, digest, handle),
@@ -1107,12 +938,7 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
     }
     let applied = match &handle {
         // We wrote the file ourselves: set metadata on the open handle, no reopen.
-        Some(f) => meta::apply_handle(
-            f,
-            &job.meta,
-            sh.opts.preserve_times,
-            sh.opts.preserve_permissions,
-        ),
+        Some(f) => meta::apply_handle(f, &job.meta, sh.opts.preserve_times, sh.opts.preserve_permissions),
         // The OS copy already carries attributes/permissions over; don't pay for setting them again.
         None => meta::apply(
             &out,
@@ -1149,9 +975,7 @@ fn win_times(sh: &Shared, job: &FileJob) -> Option<(u64, u64)> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        sh.opts
-            .preserve_times
-            .then(|| (job.meta.creation_time(), job.meta.last_access_time()))
+        sh.opts.preserve_times.then(|| (job.meta.creation_time(), job.meta.last_access_time()))
     }
     #[cfg(not(windows))]
     {
@@ -1179,10 +1003,7 @@ fn verify(sh: &Shared, job: &FileJob, out: &Path, digest: Option<Digest>) -> io:
     sh.verified.fetch_add(1, Relaxed);
     if actual != expected {
         sh.mismatches.fetch_add(1, Relaxed);
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "BLAKE3 mismatch after copy",
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "BLAKE3 mismatch after copy"));
     }
     Ok(())
 }
@@ -1206,9 +1027,7 @@ fn make_symlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
                 if fs::symlink_metadata(src)?.file_type().is_symlink_dir() {
                     place_link(sh, dst, |at| std::os::windows::fs::symlink_dir(&target, at))
                 } else {
-                    place_link(sh, dst, |at| {
-                        std::os::windows::fs::symlink_file(&target, at)
-                    })
+                    place_link(sh, dst, |at| std::os::windows::fs::symlink_file(&target, at))
                 }
             }
         });
@@ -1308,19 +1127,14 @@ fn scan_tree(
     #[cfg(unix)]
     let mut seen_inodes: std::collections::HashMap<(u64, u64), PathBuf> = Default::default();
     // Windows: disk keys come from one extra listing per folder (no per-file open).
-    let mut folder_keys: std::collections::HashMap<
-        PathBuf,
-        std::collections::HashMap<std::ffi::OsString, u64>,
-    > = Default::default();
+    let mut folder_keys: std::collections::HashMap<PathBuf, std::collections::HashMap<std::ffi::OsString, u64>> =
+        Default::default();
     let win_keys = keys && cfg!(windows);
     if win_keys {
         folder_keys.insert(src.to_path_buf(), diskorder::dir_keys(src));
     }
 
-    let mut entries = walkdir::WalkDir::new(src)
-        .min_depth(1)
-        .follow_links(false)
-        .into_iter();
+    let mut entries = walkdir::WalkDir::new(src).min_depth(1).follow_links(false).into_iter();
     while let Some(entry) = entries.next() {
         if opts.cancelled() {
             // What was not seen is missing from the totals, so say it.
@@ -1335,10 +1149,7 @@ fn scan_tree(
                 continue;
             }
         };
-        let rel = entry
-            .path()
-            .strip_prefix(src)
-            .expect("walkdir stays under root");
+        let rel = entry.path().strip_prefix(src).expect("walkdir stays under root");
         let target = dst.join(rel);
         let ft = entry.file_type();
         if ft.is_symlink() {
@@ -1367,10 +1178,7 @@ fn scan_tree(
                 }
             }
             if win_keys {
-                folder_keys.insert(
-                    entry.path().to_path_buf(),
-                    diskorder::dir_keys(entry.path()),
-                );
+                folder_keys.insert(entry.path().to_path_buf(), diskorder::dir_keys(entry.path()));
             }
             scan.dirs.push((target, meta));
         } else if ft.is_file() {
@@ -1389,23 +1197,11 @@ fn scan_tree(
             let key = if !keys {
                 0
             } else if win_keys {
-                entry
-                    .path()
-                    .parent()
-                    .and_then(|p| folder_keys.get(p))
-                    .and_then(|m| m.get(entry.file_name()))
-                    .copied()
-                    .unwrap_or(u64::MAX)
+                entry.path().parent().and_then(|p| folder_keys.get(p)).and_then(|m| m.get(entry.file_name())).copied().unwrap_or(u64::MAX)
             } else {
                 inode(&meta)
             };
-            let job = FileJob {
-                src: entry.path().to_path_buf(),
-                dst: target,
-                size: meta.len(),
-                meta,
-                key,
-            };
+            let job = FileJob { src: entry.path().to_path_buf(), dst: target, size: meta.len(), meta, key };
             opts.found(&job);
             if streaming {
                 sink(job);
@@ -1413,10 +1209,7 @@ fn scan_tree(
                 scan.files.push(job);
             }
         } else {
-            *scan
-                .dropped
-                .entry("special_files_skipped".into())
-                .or_default() += 1;
+            *scan.dropped.entry("special_files_skipped".into()).or_default() += 1;
         }
     }
 }
@@ -1440,12 +1233,7 @@ fn create_dir(path: &Path, src: &fs::Metadata, opts: &Options) -> io::Result<()>
 fn is_link(path: &Path, meta: &fs::Metadata) -> bool {
     // A volume mounted as a folder looks like a junction to its root, but it belongs to the destination.
     #[cfg(windows)]
-    if meta.is_symlink()
-        && fs::read_link(path).is_ok_and(|t| {
-            t.to_str()
-                .is_some_and(|t| t.starts_with(r"\\?\Volume{") && t.ends_with(r"}\"))
-        })
-    {
+    if meta.is_symlink() && fs::read_link(path).is_ok_and(|t| t.to_str().is_some_and(|t| t.starts_with(r"\\?\Volume{") && t.ends_with(r"}\"))) {
         return false;
     }
     #[cfg(not(windows))]
@@ -1464,15 +1252,9 @@ fn remove_link(path: &Path) -> io::Result<()> {
 /// Make sure writing `job.dst` changes neither a file outside the destination nor the source.
 /// A file with more names needs nothing: it is replaced, and the other names keep the old one.
 fn clear_target(job: &FileJob) -> io::Result<()> {
-    let Ok(meta) = fs::symlink_metadata(&job.dst) else {
-        return Ok(());
-    };
+    let Ok(meta) = fs::symlink_metadata(&job.dst) else { return Ok(()) };
     if !is_link(&job.dst, &meta) {
-        return if same_file(&job.src, &job.dst) {
-            Err(same_file_error())
-        } else {
-            Ok(())
-        };
+        return if same_file(&job.src, &job.dst) { Err(same_file_error()) } else { Ok(()) };
     }
     // Keep what is there if the source can't be read.
     fs::File::open(&job.src)?;
@@ -1480,10 +1262,7 @@ fn clear_target(job: &FileJob) -> io::Result<()> {
 }
 
 fn same_file_error() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidInput,
-        "source and destination are the same file",
-    )
+    io::Error::new(io::ErrorKind::InvalidInput, "source and destination are the same file")
 }
 
 /// Refuse a folder copy that would write into its own source.
@@ -1499,18 +1278,11 @@ fn check_folders(src: &Path, dst: &Path) -> io::Result<()> {
     }
     // Copying `d/sub` onto `d` writes to `d/sub` if the source has a `sub` of its own.
     for (from, to) in [(from, to), (std::path::absolute(src)?, full.clone())] {
-        let Some(parent) = from.ancestors().skip(1).find(|p| same_file(p, &to)) else {
-            continue;
-        };
+        let Some(parent) = from.ancestors().skip(1).find(|p| same_file(p, &to)) else { continue };
         let rest = from.strip_prefix(parent).expect("an ancestor is a prefix");
         // `d/../s` starts with `d` but lies beside it.
-        if nearest == full
-            && !rest.starts_with("..")
-            && fs::symlink_metadata(src.join(rest)).is_ok()
-        {
-            return refuse(
-                "the source folder lies inside the destination and would be overwritten",
-            );
+        if nearest == full && !rest.starts_with("..") && fs::symlink_metadata(src.join(rest)).is_ok() {
+            return refuse("the source folder lies inside the destination and would be overwritten");
         }
     }
     Ok(())
@@ -1534,9 +1306,7 @@ struct Identity {
 #[cfg(unix)]
 fn identity(path: &Path) -> Option<Identity> {
     use std::os::unix::fs::MetadataExt;
-    fs::metadata(path).ok().map(|m| Identity {
-        id: (m.dev(), m.ino()),
-    })
+    fs::metadata(path).ok().map(|m| Identity { id: (m.dev(), m.ino()) })
 }
 
 /// Volume and file number of what has this name, also when that is a link.
@@ -1565,11 +1335,7 @@ fn open_identity(path: &Path, flags: u32) -> Option<Identity> {
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
     };
-    let file = fs::OpenOptions::new()
-        .access_mode(0)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | flags)
-        .open(path)
-        .ok()?;
+    let file = fs::OpenOptions::new().access_mode(0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS | flags).open(path).ok()?;
     // SAFETY: plain-old-data out struct, zeroed.
     let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
     // SAFETY: valid open handle and out pointer.
@@ -1578,9 +1344,7 @@ fn open_identity(path: &Path, flags: u32) -> Option<Identity> {
     }
     let number = u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow);
     // Some network filesystems have no file numbers and report 0 for every file.
-    (number != 0).then_some(Identity {
-        id: (u64::from(info.dwVolumeSerialNumber), number),
-    })
+    (number != 0).then_some(Identity { id: (u64::from(info.dwVolumeSerialNumber), number) })
 }
 
 #[cfg(unix)]
@@ -1622,10 +1386,7 @@ mod tests {
 
     #[test]
     fn a_refused_file_is_tried_again_only_on_windows() {
-        assert_eq!(
-            is_transient(&io::ErrorKind::PermissionDenied.into()),
-            cfg!(windows)
-        );
+        assert_eq!(is_transient(&io::ErrorKind::PermissionDenied.into()), cfg!(windows));
         assert!(is_transient(&io::ErrorKind::TimedOut.into()));
     }
 }

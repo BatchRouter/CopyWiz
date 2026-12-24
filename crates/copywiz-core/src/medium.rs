@@ -29,12 +29,11 @@ mod imp {
     use std::path::Path;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, GetDriveTypeW, GetVolumePathNameW, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        OPEN_EXISTING,
+        CreateFileW, GetDriveTypeW, GetVolumePathNameW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
     };
     use windows_sys::Win32::System::Ioctl::{
-        PropertyStandardQuery, StorageDeviceSeekPenaltyProperty, DEVICE_SEEK_PENALTY_DESCRIPTOR,
-        DISK_EXTENT, IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_PROPERTY_QUERY,
+        PropertyStandardQuery, StorageDeviceSeekPenaltyProperty, DEVICE_SEEK_PENALTY_DESCRIPTOR, DISK_EXTENT,
+        IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_PROPERTY_QUERY,
     };
     /// CTL_CODE(IOCTL_VOLUME_BASE 'V', 0, METHOD_BUFFERED, FILE_ANY_ACCESS); not exported by windows-sys.
     const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
@@ -47,9 +46,7 @@ mod imp {
     }
 
     pub fn detect(path: &Path) -> Medium {
-        let Ok(abs) = std::path::absolute(path) else {
-            return Medium::Unknown;
-        };
+        let Ok(abs) = std::path::absolute(path) else { return Medium::Unknown };
         // Walk up to an existing ancestor: the destination may not exist yet.
         let existing = abs.ancestors().find(|p| p.exists()).unwrap_or(&abs);
         let mut root = [0u16; 512];
@@ -64,26 +61,16 @@ mod imp {
         }
         let len = root.iter().position(|&c| c == 0).unwrap_or(0);
         let root = String::from_utf16_lossy(&root[..len]);
-        let Some(letter) = root
-            .strip_suffix('\\')
-            .filter(|r| r.len() == 2 && r.ends_with(':'))
-        else {
+        let Some(letter) = root.strip_suffix('\\').filter(|r| r.len() == 2 && r.ends_with(':')) else {
             return Medium::Unknown; // UNC paths and mounted folders: not resolved in v0.1
         };
         let volume = format!("\\\\.\\{letter}");
         if let Some(seeks) = seek_penalty(&volume) {
-            return if seeks {
-                Medium::Rotational
-            } else {
-                Medium::Ssd
-            };
+            return if seeks { Medium::Rotational } else { Medium::Ssd };
         }
         // Spanned / dynamic volumes don't answer directly: ask each physical disk under them.
         let disks = volume_disks(&volume);
-        let answers: Vec<bool> = disks
-            .iter()
-            .filter_map(|n| seek_penalty(&format!("\\\\.\\PhysicalDrive{n}")))
-            .collect();
+        let answers: Vec<bool> = disks.iter().filter_map(|n| seek_penalty(&format!("\\\\.\\PhysicalDrive{n}"))).collect();
         match answers.len() {
             0 => Medium::Unknown,
             n if n < disks.len() => Medium::Unknown,
@@ -97,41 +84,17 @@ mod imp {
         let device = wide(std::ffi::OsStr::new(path));
         // SAFETY: valid NUL-terminated device path; callers close the handle.
         let h = unsafe {
-            CreateFileW(
-                device.as_ptr(),
-                0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                std::ptr::null(),
-                OPEN_EXISTING,
-                0,
-                std::ptr::null_mut(),
-            )
+            CreateFileW(device.as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut())
         };
         (h != INVALID_HANDLE_VALUE).then_some(h)
     }
 
-    fn ioctl<I, O>(
-        h: windows_sys::Win32::Foundation::HANDLE,
-        code: u32,
-        input: Option<&I>,
-        out: &mut O,
-    ) -> Option<u32> {
+    fn ioctl<I, O>(h: windows_sys::Win32::Foundation::HANDLE, code: u32, input: Option<&I>, out: &mut O) -> Option<u32> {
         let mut returned = 0u32;
-        let (inp, inlen) = input.map_or((std::ptr::null(), 0), |i| {
-            ((i as *const I).cast(), std::mem::size_of::<I>() as u32)
-        });
+        let (inp, inlen) = input.map_or((std::ptr::null(), 0), |i| ((i as *const I).cast(), std::mem::size_of::<I>() as u32));
         // SAFETY: buffers are valid for the sizes given; `O` is plain-old-data.
         let ok = unsafe {
-            DeviceIoControl(
-                h,
-                code,
-                inp,
-                inlen,
-                (out as *mut O).cast(),
-                std::mem::size_of::<O>() as u32,
-                &mut returned,
-                std::ptr::null_mut(),
-            )
+            DeviceIoControl(h, code, inp, inlen, (out as *mut O).cast(), std::mem::size_of::<O>() as u32, &mut returned, std::ptr::null_mut())
         };
         (ok != 0).then_some(returned)
     }
@@ -158,9 +121,7 @@ mod imp {
             count: u32,
             extents: [DISK_EXTENT; 16],
         }
-        let Some(h) = open_device(volume) else {
-            return Vec::new();
-        };
+        let Some(h) = open_device(volume) else { return Vec::new() };
         // SAFETY: plain-old-data out struct, zeroed.
         let mut out: Extents = unsafe { std::mem::zeroed() };
         let got = ioctl::<(), _>(h, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, None, &mut out);
@@ -169,10 +130,7 @@ mod imp {
         if got.is_none() {
             return Vec::new();
         }
-        let mut disks: Vec<u32> = out.extents[..(out.count as usize).min(16)]
-            .iter()
-            .map(|e| e.DiskNumber)
-            .collect();
+        let mut disks: Vec<u32> = out.extents[..(out.count as usize).min(16)].iter().map(|e| e.DiskNumber).collect();
         disks.sort_unstable();
         disks.dedup();
         disks
@@ -186,41 +144,26 @@ mod imp {
     use std::path::Path;
 
     pub fn detect(path: &Path) -> Medium {
-        let Ok(abs) = std::fs::canonicalize(path.ancestors().find(|p| p.exists()).unwrap_or(path))
-        else {
+        let Ok(abs) = std::fs::canonicalize(path.ancestors().find(|p| p.exists()).unwrap_or(path)) else {
             return Medium::Unknown;
         };
         if is_network_fs(&abs) {
             return Medium::Network;
         }
-        let Ok(meta) = std::fs::metadata(&abs) else {
-            return Medium::Unknown;
-        };
+        let Ok(meta) = std::fs::metadata(&abs) else { return Medium::Unknown };
         let dev = meta.dev();
-        let (major, minor) = (
-            ((dev >> 32) & 0xffff_f000) | ((dev >> 8) & 0xfff),
-            ((dev >> 12) & 0xffff_ff00) | (dev & 0xff),
-        );
+        let (major, minor) = (((dev >> 32) & 0xffff_f000) | ((dev >> 8) & 0xfff), ((dev >> 12) & 0xffff_ff00) | (dev & 0xff));
         // A partition's queue settings live on its parent disk.
-        for p in [
-            format!("/sys/dev/block/{major}:{minor}/queue/rotational"),
-            format!("/sys/dev/block/{major}:{minor}/../queue/rotational"),
-        ] {
+        for p in [format!("/sys/dev/block/{major}:{minor}/queue/rotational"), format!("/sys/dev/block/{major}:{minor}/../queue/rotational")] {
             if let Ok(s) = std::fs::read_to_string(&p) {
-                return if s.trim() == "1" {
-                    Medium::Rotational
-                } else {
-                    Medium::Ssd
-                };
+                return if s.trim() == "1" { Medium::Rotational } else { Medium::Ssd };
             }
         }
         Medium::Unknown
     }
 
     fn is_network_fs(abs: &Path) -> bool {
-        let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts") else {
-            return false;
-        };
+        let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts") else { return false };
         mounts
             .lines()
             .filter_map(|l| {
@@ -230,12 +173,7 @@ mod imp {
             })
             .filter(|(mnt, _)| abs.starts_with(mnt))
             .max_by_key(|(mnt, _)| mnt.len())
-            .is_some_and(|(_, fs)| {
-                matches!(
-                    fs,
-                    "nfs" | "nfs4" | "cifs" | "smb3" | "fuse.sshfs" | "9p" | "ceph" | "glusterfs"
-                )
-            })
+            .is_some_and(|(_, fs)| matches!(fs, "nfs" | "nfs4" | "cifs" | "smb3" | "fuse.sshfs" | "9p" | "ceph" | "glusterfs"))
     }
 }
 

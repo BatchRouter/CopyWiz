@@ -109,11 +109,7 @@ pub(crate) struct Meter<'a> {
 
 impl<'a> Meter<'a> {
     pub fn new(live: Option<&'a Live>, cancel: Option<&'a AtomicBool>) -> Self {
-        Meter {
-            live,
-            cancel,
-            counted: AtomicU64::new(0),
-        }
+        Meter { live, cancel, counted: AtomicU64::new(0) }
     }
 
     /// Whether anybody wants to follow or stop a file while it is copied.

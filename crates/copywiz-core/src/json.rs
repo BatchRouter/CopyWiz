@@ -43,15 +43,8 @@ impl Summary {
         for (k, v) in nums {
             let _ = write!(o, "\"{k}\":{v},");
         }
-        let _ = write!(
-            o,
-            "\"elapsed_secs\":{},\"throughput_mb_s\":{},",
-            self.elapsed_secs, self.throughput_mb_s
-        );
-        for (k, m) in [
-            ("src_medium", self.src_medium),
-            ("dst_medium", self.dst_medium),
-        ] {
+        let _ = write!(o, "\"elapsed_secs\":{},\"throughput_mb_s\":{},", self.elapsed_secs, self.throughput_mb_s);
+        for (k, m) in [("src_medium", self.src_medium), ("dst_medium", self.dst_medium)] {
             let _ = write!(o, "\"{k}\":");
             match m {
                 Some(m) => esc(&mut o, &format!("{m:?}")),
@@ -119,11 +112,7 @@ mod tests {
     fn escapes_and_shapes() {
         let mut s = Summary::default();
         s.dropped.insert("a\"b".into(), 2);
-        s.errors.push(crate::FileError {
-            path: "C:\\x\ny".into(),
-            op: "copy",
-            message: "bad\t".into(),
-        });
+        s.errors.push(crate::FileError { path: "C:\\x\ny".into(), op: "copy", message: "bad\t".into() });
         let j = s.to_json();
         assert!(j.starts_with('{') && j.ends_with('}'));
         assert!(j.contains(r#""a\"b":2"#));

@@ -84,11 +84,7 @@ pub fn choose_strategy(f: &FileFacts, c: &PlanConfig) -> Strategy {
     // there our own write path is 5-8x slower than CopyFileExW for small files with Defender on
     // (bench/dev.db dev-3: ~550-900 files/s vs ~4,400), so copying with the OS and reading both
     // sides back afterwards is still much faster.
-    if c.verify && !cfg!(windows) {
-        Strategy::Buffered
-    } else {
-        Strategy::OsCopy
-    }
+    if c.verify && !cfg!(windows) { Strategy::Buffered } else { Strategy::OsCopy }
 }
 
 /// Big files (>= chunk_threshold): pick between parallel chunks, the OS copy, or one sequential stream.
@@ -102,11 +98,7 @@ pub fn choose_strategy(f: &FileFacts, c: &PlanConfig) -> Strategy {
 fn big_file_strategy(f: &FileFacts, c: &PlanConfig) -> Strategy {
     use Medium::*;
     let seeky = |m: Medium| matches!(m, Rotational | Unknown);
-    let sequential = if c.verify {
-        Strategy::Buffered
-    } else {
-        Strategy::OsCopy
-    };
+    let sequential = if c.verify { Strategy::Buffered } else { Strategy::OsCopy };
     if cfg!(windows) || seeky(f.src_medium) || seeky(f.dst_medium) {
         // One long sequential stream. Unknown is treated like a spinning disk:
         // sequential is never terrible on an SSD, while parallel chunks are terrible on an HDD.
@@ -148,10 +140,7 @@ pub fn max_threads(src: Medium, dst: Medium) -> usize {
 pub fn fallback(failed: Strategy, f: &FileFacts, c: &PlanConfig) -> Option<Strategy> {
     match failed {
         Strategy::Clone => Some(choose_strategy(
-            &FileFacts {
-                clone_known_unsupported: true,
-                ..*f
-            },
+            &FileFacts { clone_known_unsupported: true, ..*f },
             c,
         )),
         Strategy::OsCopy => Some(Strategy::Buffered),
@@ -164,20 +153,10 @@ pub fn fallback(failed: Strategy, f: &FileFacts, c: &PlanConfig) -> Option<Strat
 mod tests {
     use super::*;
 
-    const CFG: PlanConfig = PlanConfig {
-        allow_clone: true,
-        verify: false,
-        chunk_threshold: 64 << 20,
-    };
+    const CFG: PlanConfig = PlanConfig { allow_clone: true, verify: false, chunk_threshold: 64 << 20 };
 
     fn facts(size: u64, same_volume: bool, src: Medium, dst: Medium) -> FileFacts {
-        FileFacts {
-            size,
-            same_volume,
-            clone_known_unsupported: false,
-            src_medium: src,
-            dst_medium: dst,
-        }
+        FileFacts { size, same_volume, clone_known_unsupported: false, src_medium: src, dst_medium: dst }
     }
 
     #[test]
@@ -194,54 +173,23 @@ mod tests {
 
     #[test]
     fn big_files_never_chunk_on_spinning_or_unknown_disks() {
-        let cfg = PlanConfig {
-            allow_clone: false,
-            ..CFG
-        };
-        for (s, d) in [
-            (Medium::Ssd, Medium::Rotational),
-            (Medium::Rotational, Medium::Ssd),
-            (Medium::Unknown, Medium::Ssd),
-        ] {
-            assert_ne!(
-                choose_strategy(&facts(1 << 32, false, s, d), &cfg),
-                Strategy::Chunked,
-                "{s:?}->{d:?}"
-            );
+        let cfg = PlanConfig { allow_clone: false, ..CFG };
+        for (s, d) in [(Medium::Ssd, Medium::Rotational), (Medium::Rotational, Medium::Ssd), (Medium::Unknown, Medium::Ssd)] {
+            assert_ne!(choose_strategy(&facts(1 << 32, false, s, d), &cfg), Strategy::Chunked, "{s:?}->{d:?}");
         }
         let ssd_big = choose_strategy(&facts(1 << 32, false, Medium::Ssd, Medium::Ssd), &cfg);
-        assert_eq!(
-            ssd_big,
-            if cfg!(windows) {
-                Strategy::OsCopy
-            } else {
-                Strategy::Chunked
-            }
-        );
+        assert_eq!(ssd_big, if cfg!(windows) { Strategy::OsCopy } else { Strategy::Chunked });
     }
 
     #[test]
     fn verify_prefers_inline_hashing() {
-        let cfg = PlanConfig {
-            verify: true,
-            allow_clone: false,
-            ..CFG
-        };
-        for m in [
-            Medium::Ssd,
-            Medium::Rotational,
-            Medium::Network,
-            Medium::Unknown,
-        ] {
+        let cfg = PlanConfig { verify: true, allow_clone: false, ..CFG };
+        for m in [Medium::Ssd, Medium::Rotational, Medium::Network, Medium::Unknown] {
             for size in [0, 4096, 1 << 30] {
                 let f = facts(size, false, m, m);
                 // Windows small files: OS copy + hash both sides is faster (see choose_strategy).
                 let expect_inline = !(cfg!(windows) && size < cfg.chunk_threshold);
-                assert_eq!(
-                    choose_strategy(&f, &cfg).hashes_inline(),
-                    expect_inline,
-                    "{m:?} {size}"
-                );
+                assert_eq!(choose_strategy(&f, &cfg).hashes_inline(), expect_inline, "{m:?} {size}");
             }
         }
     }
