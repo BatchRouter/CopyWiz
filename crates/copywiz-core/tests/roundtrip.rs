@@ -438,3 +438,71 @@ mod unix {
         }
     }
 }
+
+fn big_file(name: &str) -> (PathBuf, PathBuf, Vec<u8>) {
+    let root = tmp(name);
+    fs::create_dir_all(&root).unwrap();
+    let data: Vec<u8> = (0..70_000_000u32).map(|i| (i ^ (i >> 11)) as u8).collect();
+    fs::write(root.join("big"), &data).unwrap();
+    (root.join("big"), root.join("copy"), data)
+}
+
+#[test]
+fn a_big_file_reports_its_bytes_while_it_is_copied() {
+    use copywiz_core::{CopyStrategy::*, Live};
+    let (src, dst, data) = big_file("live");
+    for (strategy, verify) in [(OsCopy, false), (Buffered, false), (Buffered, true), (Chunked, false), (Chunked, true)] {
+        let live = std::sync::Arc::new(Live::default());
+        // Waiting before the first byte makes sure that this thread sees the copy half done.
+        live.pause();
+        let opts = Options { force_strategy: Some(strategy), verify, allow_clone: false, live: Some(live.clone()), ..Options::default() };
+        std::thread::scope(|scope| {
+            let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
+            while live.files().1 == 0 {
+                std::thread::yield_now();
+            }
+            assert_eq!((live.bytes(), live.files()), ((0, data.len() as u64), (0, 1)));
+            let mut parts = std::collections::BTreeSet::new();
+            live.resume();
+            while !copy.is_finished() {
+                parts.insert(live.bytes().0);
+                std::thread::yield_now();
+            }
+            assert!(copy.join().unwrap().ok(), "{strategy:?} {verify}");
+            // The system copy of macOS moves a file in one go.
+            let steps = parts.iter().any(|&bytes| 0 < bytes && bytes < data.len() as u64);
+            assert!(steps || cfg!(target_os = "macos"), "{strategy:?} {verify}: {parts:?}");
+        });
+        assert_eq!((live.bytes().0, live.files().0), (data.len() as u64, 1), "{strategy:?} {verify}");
+        assert_eq!(live.current(), src);
+        assert!(fs::read(&dst).unwrap() == data);
+        fs::remove_file(&dst).unwrap();
+    }
+    cleanup(src.parent().unwrap());
+}
+
+#[test]
+fn a_big_file_can_be_stopped_halfway() {
+    use copywiz_core::{CopyStrategy::*, Live};
+    let (src, dst, _) = big_file("halfway");
+    for strategy in [OsCopy, Buffered, Chunked] {
+        let live = std::sync::Arc::new(Live::default());
+        let opts = Options { force_strategy: Some(strategy), allow_clone: false, live: Some(live.clone()), ..Options::default() };
+        std::thread::scope(|scope| {
+            let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
+            while live.bytes().0 == 0 {
+                std::thread::yield_now();
+            }
+            live.stop();
+            let summary = copy.join().unwrap();
+            // A very fast disk can finish first.
+            if !summary.ok() {
+                assert_eq!((summary.files_copied, summary.files_failed, summary.errors_total), (0, 0, 0), "{strategy:?}");
+                assert_eq!(live.bytes().0, 0);
+                assert!(!dst.exists(), "{strategy:?} left a half-finished file");
+            }
+        });
+        let _ = fs::remove_file(&dst);
+    }
+    cleanup(src.parent().unwrap());
+}

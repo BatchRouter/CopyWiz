@@ -13,7 +13,9 @@ mod meta;
 mod json;
 mod diskorder;
 pub mod govern;
+mod live;
 
+use live::Meter;
 use plan::{choose_strategy, fallback, FileFacts, PlanConfig, Strategy};
 use prim::Digest;
 use rayon::prelude::*;
@@ -25,6 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+pub use live::Live;
 pub use plan::Strategy as CopyStrategy;
 
 /// Progress snapshot handed to the optional progress callback after each file.
@@ -83,6 +86,8 @@ pub struct Options {
     /// Set to true from another thread to stop early.
     pub cancel: Option<Arc<AtomicBool>>,
     pub progress: Option<Arc<ProgressFn>>,
+    /// Follow the copy while it runs, also inside large files, and pause or stop it.
+    pub live: Option<Arc<Live>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +112,19 @@ impl Order {
             "disk" => Order::Disk,
             _ => return None,
         })
+    }
+}
+
+impl Options {
+    fn cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(|c| c.load(Relaxed)) || self.live.as_ref().is_some_and(|l| l.is_stopped())
+    }
+
+    /// The scan met a file.
+    fn found(&self, file: &FileJob) {
+        if let Some(live) = &self.live {
+            live.found(file.size);
+        }
     }
 }
 
@@ -138,6 +156,7 @@ impl Default for Options {
             retries: 3,
             cancel: None,
             progress: None,
+            live: None,
         }
     }
 }
@@ -251,7 +270,7 @@ impl Shared<'_> {
         *self.dropped.lock().unwrap().entry(what.to_string()).or_default() += 1;
     }
     fn cancelled(&self) -> bool {
-        self.opts.cancel.as_ref().is_some_and(|c| c.load(Relaxed))
+        self.opts.cancelled()
     }
 }
 
@@ -321,7 +340,9 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
             fs::create_dir_all(parent)?;
         }
-        scan.files.push(FileJob { src: src.to_path_buf(), dst: target, size: src_meta.len(), meta: src_meta.clone(), key: 0 });
+        let job = FileJob { src: src.to_path_buf(), dst: target, size: src_meta.len(), meta: src_meta.clone(), key: 0 };
+        opts.found(&job);
+        scan.files.push(job);
     }
     let t_scan = start.elapsed().as_secs_f64();
 
@@ -579,18 +600,26 @@ fn is_transient(e: &io::Error) -> bool {
 
 /// One file, as run by a worker thread.
 fn work(sh: &Shared, job: &FileJob) {
+    let live = sh.opts.live.as_deref();
+    if let Some(live) = live {
+        live.wait();
+    }
     if sh.cancelled() {
         return;
     }
-    let mut result = copy_one(sh, job);
+    if let Some(live) = live {
+        live.start(&job.src);
+    }
+    let meter = Meter::new(live, sh.opts.cancel.as_deref());
+    let mut result = copy_one(sh, job, &meter);
     // Transient failures (an SMB share still finishing a delete, a file briefly locked by an
     // antivirus or indexer, a network hiccup) get a few retries with growing pauses.
     for attempt in 0..sh.opts.retries {
         match &result {
-            Err((_, e)) if is_transient(e) => {
+            Err((_, e)) if is_transient(e) && !sh.cancelled() => {
                 std::thread::sleep(std::time::Duration::from_millis(100 << (2 * attempt.min(4))));
                 sh.retried.fetch_add(1, Relaxed);
-                result = copy_one(sh, job);
+                result = copy_one(sh, job, &meter);
             }
             _ => break,
         }
@@ -598,8 +627,12 @@ fn work(sh: &Shared, job: &FileJob) {
     match result {
         Ok(()) => {
             sh.bytes_done.fetch_add(job.size, Relaxed);
+            meter.finish(job.size);
         }
+        // Stopped in the middle of the file: it counts as never started.
+        Err((STOPPED, _)) => return,
         Err((op, e)) => {
+            meter.finish(0);
             sh.failed.fetch_add(1, Relaxed);
             sh.not_copied.lock().unwrap().insert(job.dst.clone());
             sh.error(&job.src, op, &e);
@@ -616,7 +649,10 @@ fn work(sh: &Shared, job: &FileJob) {
     }
 }
 
-fn copy_one(sh: &Shared, job: &FileJob) -> Result<(), (&'static str, io::Error)> {
+/// The step that failed when a copy was stopped in the middle of a file.
+const STOPPED: &str = "stopped";
+
+fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static str, io::Error)> {
     if sh.check_dst {
         clear_target(job).map_err(|e| ("prepare", e))?;
     }
@@ -642,25 +678,40 @@ fn copy_one(sh: &Shared, job: &FileJob) -> Result<(), (&'static str, io::Error)>
                 // Unbuffered only between local disks: over SMB it is reported to hurt.
                 let local = sh.src_medium != medium::Medium::Network && sh.dst_medium != medium::Medium::Network;
                 let unbuffered = local && job.size >= sh.opts.unbuffered_threshold;
-                prim::os_copy(&job.src, &job.dst, unbuffered, win_times(sh, job), sh.opts.verify, sh.opts.copyfile2, sh.opts.win_copy_flags).map(|out| {
+                let how = prim::WinCopy {
+                    unbuffered,
+                    times: win_times(sh, job),
+                    verify: sh.opts.verify,
+                    copyfile2: sh.opts.copyfile2,
+                    extra_flags: sh.opts.win_copy_flags,
+                };
+                prim::os_copy(&job.src, &job.dst, &how, meter).map(|out| {
                     times_done = out.times_done;
                     inline_pair = out.hashes;
                     (None, None)
                 })
             }
-            Strategy::Buffered => prim::buffered_copy(&job.src, &job.dst, &job.meta, job.size, sh.opts.verify, sh.opts.win_src_flags).map(|(pair, f)| {
+            Strategy::Buffered => prim::buffered_copy(&job.src, &job.dst, &job.meta, job.size, sh.opts.verify, sh.opts.win_src_flags, meter).map(|(pair, f)| {
                 // Both digests came back from open handles: no reopen needed to verify.
                 if let Some((Digest::Whole(a), b)) = pair {
                     inline_pair = Some((a, b));
                 }
                 (None, Some(f))
             }),
-            Strategy::Chunked => prim::chunked_copy(&job.src, &job.dst, &job.meta, job.size, sh.opts.chunk_size, sh.opts.verify)
+            Strategy::Chunked => prim::chunked_copy(&job.src, &job.dst, &job.meta, job.size, sh.opts.chunk_size, sh.opts.verify, meter)
                 .map(|(d, f)| (d, Some(f))),
         };
         match attempt {
             Ok(d) => break d,
             Err(e) => {
+                let started = meter.undo();
+                if sh.cancelled() {
+                    // Only a file this attempt has written to is half finished.
+                    if started {
+                        let _ = fs::remove_file(&job.dst);
+                    }
+                    return Err((STOPPED, e));
+                }
                 // An existing read-only destination (earlier run): clear the flag once and retry.
                 // Done lazily so a fresh copy doesn't pay an extra lookup per file.
                 if !prepared && e.kind() == io::ErrorKind::PermissionDenied && job.dst.exists() {
@@ -883,6 +934,11 @@ fn scan_tree(
 
     let mut entries = walkdir::WalkDir::new(src).min_depth(1).follow_links(false).into_iter();
     while let Some(entry) = entries.next() {
+        if opts.cancelled() {
+            // What was not seen is missing from the totals, so say it.
+            scan.errors.push((src.to_path_buf(), cancelled_error()));
+            break;
+        }
         let entry = match entry {
             Ok(e) => e,
             Err(e) => {
@@ -944,6 +1000,7 @@ fn scan_tree(
                 inode(&meta)
             };
             let job = FileJob { src: entry.path().to_path_buf(), dst: target, size: meta.len(), meta, key };
+            opts.found(&job);
             if streaming {
                 sink(job);
             } else {
