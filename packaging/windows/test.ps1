@@ -103,6 +103,26 @@ try {
         throw 'Run this smoke test in a disposable Windows profile with no CopyWiz installation.'
     }
 
+    "$zipHash  $archive" | Set-Content -LiteralPath $fixtureManifest -Encoding ascii
+    $environment = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    try {
+        $environment.SetValue('Path', '%USERPROFILE%\copywiz-test', [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        foreach ($attempt in 1, 2) {
+            & (Join-Path $root 'install.ps1') -Version "v$Version" -InstallDir $scriptInstall
+            $path = Get-RawUserPath
+            if ($path.Value -cnotmatch '^%USERPROFILE%\\copywiz-test;[^;]+\\script install$' -or $path.Kind -ne 'ExpandString') {
+                throw 'The PowerShell installer must add one entry without expanding variables in the user PATH.'
+            }
+        }
+    } finally {
+        if ($originalPath) {
+            $environment.SetValue('Path', $originalPath.Value, $originalPath.Kind)
+        } else {
+            $environment.DeleteValue('Path', $false)
+        }
+        $environment.Dispose()
+    }
+
     try {
         $setup = Join-Path $output "copywiz-$Platform-setup.exe"
         $expectedPath = if ($originalPath.Value) { "$($originalPath.Value);$installDir" } else { $installDir }
