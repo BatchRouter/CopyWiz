@@ -63,7 +63,7 @@ fn run(args: Vec<OsString>) -> Result<ExitCode, String> {
         Some("media") => {
             for p in it {
                 let p = PathBuf::from(p);
-                println!("{:?}\t{}", medium::detect(&p), p.display());
+                println!("{:?}\t{}", medium::detect(&p), printable(&p.display().to_string()));
             }
             Ok(ExitCode::SUCCESS)
         }
