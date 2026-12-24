@@ -206,7 +206,17 @@ fn cancelled_copy_is_not_ok() {
 #[cfg(unix)]
 mod unix {
     use super::*;
-    use std::os::unix::fs::symlink;
+    use copywiz_core::plan::Strategy;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::sync::{Arc, Mutex};
+
+    fn mode(p: &Path) -> u32 {
+        fs::symlink_metadata(p).unwrap().permissions().mode() & 0o7777
+    }
+
+    fn set_mode(p: &Path, mode: u32) {
+        fs::set_permissions(p, fs::Permissions::from_mode(mode)).unwrap();
+    }
 
     #[test]
     fn links_at_the_destination_are_not_followed() {
@@ -227,6 +237,38 @@ mod unix {
             assert_eq!(fs::read_to_string(outside.join("victim")).unwrap(), "keep");
             assert_eq!(fs::read_to_string(dst.join("sub/new")).unwrap(), "new");
             assert_eq!(fs::read_to_string(dst.join("file")).unwrap(), "new");
+            fs::remove_dir_all(&root).unwrap();
+        }
+    }
+
+    #[test]
+    fn copies_get_safe_permissions() {
+        for strategy in [Strategy::Clone, Strategy::OsCopy, Strategy::Buffered, Strategy::Chunked] {
+            let root = tmp(&format!("modes-{}", strategy.name()));
+            let (src, dst) = (root.join("src"), root.join("dst"));
+            fs::create_dir_all(src.join("private")).unwrap();
+            fs::write(src.join("private/tool"), "x").unwrap();
+            fs::write(root.join("secret"), "x").unwrap();
+            symlink("secret", root.join("link")).unwrap();
+            set_mode(&src.join("private/tool"), 0o6755);
+            set_mode(&src.join("private"), 0o700);
+            set_mode(&root.join("secret"), 0o600);
+
+            // The folder must be private already while its files are being copied.
+            let during = Arc::new(Mutex::new(0));
+            let (seen, folder) = (during.clone(), dst.join("private"));
+            let progress = Arc::new(move |_| *seen.lock().unwrap() = mode(&folder));
+            let opts = Options { force_strategy: Some(strategy), progress: Some(progress), ..Options::default() };
+            let s = copy(&src, &dst, &opts).unwrap();
+            assert!(s.ok(), "{s:#?}");
+            assert_eq!(*during.lock().unwrap(), 0o700);
+            assert_eq!(mode(&dst.join("private/tool")), 0o755);
+            assert_eq!(s.dropped.get("setuid_setgid_not_preserved"), Some(&1));
+
+            // A link as the source: the copy gets the file's permissions, not the link's.
+            let opts = Options { force_strategy: Some(strategy), ..Options::default() };
+            assert!(copy(&root.join("link"), &root.join("copy"), &opts).unwrap().ok());
+            assert_eq!(mode(&root.join("copy")), 0o600);
             fs::remove_dir_all(&root).unwrap();
         }
     }

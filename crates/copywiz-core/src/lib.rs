@@ -259,7 +259,12 @@ impl Shared<'_> {
 /// A file goes to `dst`, or into `dst` if `dst` is an existing directory.
 pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     let start = Instant::now();
-    let src_meta = fs::symlink_metadata(src)?;
+    let mut src_meta = fs::symlink_metadata(src)?;
+    if src_meta.is_symlink() {
+        // A link given as the source stands for the file it points to: use that file's size,
+        // times and permissions (a link's own permissions let everybody write).
+        src_meta = fs::metadata(src).ok().filter(fs::Metadata::is_file).unwrap_or(src_meta);
+    }
     let is_dir = src_meta.is_dir();
     let streaming = is_dir && opts.pipeline;
     let mut scan = Scan::default();
@@ -276,7 +281,14 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         o => o,
     };
     if is_dir {
-        fs::create_dir_all(dst)?;
+        if !existed {
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent)?;
+            }
+        }
+        if existed || create_dir(dst, &src_meta, opts).is_err() {
+            fs::create_dir_all(dst)?;
+        }
         if inside(dst, src)? {
             if !existed {
                 let _ = fs::remove_dir(dst);
@@ -284,7 +296,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "the destination is the source folder or lies inside it"));
         }
         if !streaming {
-            scan_tree(src, dst, &mut scan, &mut |_| {}, None, order == Order::Disk);
+            scan_tree(src, dst, &mut scan, &mut |_| {}, None, order == Order::Disk, opts);
         }
     } else {
         let target = if dst.is_dir() {
@@ -369,7 +381,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
                     sh.files_total.fetch_add(1, Relaxed);
                     sh.bytes_total.fetch_add(job.size, Relaxed);
                     let _ = tx.send(job);
-                }, Some(&mut created), false);
+                }, Some(&mut created), false, opts);
                 (s2, created)
             });
             pool.install(|| rx.into_iter().par_bridge().for_each(|job| work(sh, &job)));
@@ -382,13 +394,13 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         // Directories first: one depth level at a time (parents before children), each level
         // in parallel. Walk order already lists parents before children.
         let created = AtomicU64::new(0);
-        let mut by_depth: BTreeMap<usize, Vec<&PathBuf>> = BTreeMap::new();
-        for (d, _) in &scan.dirs {
-            by_depth.entry(d.components().count()).or_default().push(d);
+        let mut by_depth: BTreeMap<usize, Vec<&(PathBuf, fs::Metadata)>> = BTreeMap::new();
+        for dir in &scan.dirs {
+            by_depth.entry(dir.0.components().count()).or_default().push(dir);
         }
         pool.install(|| {
             for level in by_depth.values() {
-                level.par_iter().for_each(|d| match fs::create_dir(d) {
+                level.par_iter().for_each(|(d, m)| match create_dir(d, m, opts) {
                     Ok(()) => {
                         created.fetch_add(1, Relaxed);
                     }
@@ -603,6 +615,10 @@ fn copy_one(sh: &Shared, job: &FileJob) -> Result<(), (&'static str, io::Error)>
         dst_medium: sh.dst_medium,
     };
     let mut strategy = sh.opts.force_strategy.unwrap_or_else(|| choose_strategy(&facts, &sh.cfg));
+    if meta::has_setid(&job.meta) {
+        // The clone and OS copies would briefly give the new file these bits under our own user.
+        strategy = Strategy::Buffered;
+    }
     let mut times_done = false;
     let mut inline_pair: Option<(blake3::Hash, blake3::Hash)> = None;
     let (digest, handle) = loop {
@@ -618,14 +634,14 @@ fn copy_one(sh: &Shared, job: &FileJob) -> Result<(), (&'static str, io::Error)>
                     (None, None)
                 })
             }
-            Strategy::Buffered => prim::buffered_copy(&job.src, &job.dst, job.size, sh.opts.verify, sh.opts.win_src_flags).map(|(pair, f)| {
+            Strategy::Buffered => prim::buffered_copy(&job.src, &job.dst, &job.meta, job.size, sh.opts.verify, sh.opts.win_src_flags).map(|(pair, f)| {
                 // Both digests came back from open handles: no reopen needed to verify.
                 if let Some((Digest::Whole(a), b)) = pair {
                     inline_pair = Some((a, b));
                 }
                 (None, Some(f))
             }),
-            Strategy::Chunked => prim::chunked_copy(&job.src, &job.dst, job.size, sh.opts.chunk_size, sh.opts.verify)
+            Strategy::Chunked => prim::chunked_copy(&job.src, &job.dst, &job.meta, job.size, sh.opts.chunk_size, sh.opts.verify)
                 .map(|(d, f)| (d, Some(f))),
         };
         match attempt {
@@ -687,6 +703,9 @@ fn copy_one(sh: &Shared, job: &FileJob) -> Result<(), (&'static str, io::Error)>
     if let Err(e) = applied {
         sh.drop_count("file_metadata_not_applied");
         sh.error(&job.dst, "metadata", &e);
+    }
+    if meta::has_setid(&job.meta) {
+        sh.drop_count("setuid_setgid_not_preserved");
     }
     #[cfg(unix)]
     if sh.opts.preserve_owner && meta::apply_owner(&job.dst, &job.meta).is_err() {
@@ -799,7 +818,15 @@ struct Scan {
 
 /// Walk `src`. Files go to `sink`, or into `scan.files` when the sink is the no-op used by
 /// the two-pass mode. With `mkdir` set, folders are created as they are met (streaming mode).
-fn scan_tree(src: &Path, dst: &Path, scan: &mut Scan, sink: &mut dyn FnMut(FileJob), mut mkdir: Option<&mut u64>, keys: bool) {
+fn scan_tree(
+    src: &Path,
+    dst: &Path,
+    scan: &mut Scan,
+    sink: &mut dyn FnMut(FileJob),
+    mut mkdir: Option<&mut u64>,
+    keys: bool,
+    opts: &Options,
+) {
     let streaming = mkdir.is_some();
     #[cfg(unix)]
     let mut seen_inodes: std::collections::HashMap<(u64, u64), PathBuf> = Default::default();
@@ -843,7 +870,7 @@ fn scan_tree(src: &Path, dst: &Path, scan: &mut Scan, sink: &mut dyn FnMut(FileJ
                 continue;
             }
             if let Some(n) = mkdir.as_deref_mut() {
-                match fs::create_dir(&target) {
+                match create_dir(&target, &meta, opts) {
                     Ok(()) => *n += 1,
                     Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
                     Err(e) => scan.errors.push((target.clone(), e)),
@@ -883,6 +910,21 @@ fn scan_tree(src: &Path, dst: &Path, scan: &mut Scan, sink: &mut dyn FnMut(FileJ
             *scan.dropped.entry("special_files_skipped".into()).or_default() += 1;
         }
     }
+}
+
+/// Create one folder. On Unix it starts with the source folder's access rights, so a private
+/// folder is not open to others while it fills up.
+fn create_dir(path: &Path, src: &fs::Metadata, opts: &Options) -> io::Result<()> {
+    #[allow(unused_mut)]
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    if opts.preserve_permissions {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+        builder.mode(src.mode() & 0o777 | 0o700);
+    }
+    #[cfg(not(unix))]
+    let _ = (src, opts);
+    builder.create(path)
 }
 
 /// Remove `path` if it is a symbolic link or a junction; leave anything else alone.

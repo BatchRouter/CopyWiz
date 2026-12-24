@@ -70,9 +70,33 @@ pub fn apply_handle(dst: &fs::File, src: &Metadata, times: bool, perms: bool) ->
         dst.set_times(file_times(src))?;
     }
     if perms {
-        dst.set_permissions(src.permissions())?;
+        dst.set_permissions(copied_permissions(src))?;
     }
     Ok(())
+}
+
+/// Whether a file runs as its owner or group. Those bits are not copied: the copy can end up with
+/// another owner (only root may give files away), and would then run with that user's rights.
+#[cfg(unix)]
+pub fn has_setid(src: &Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    src.is_file() && src.mode() & 0o6000 != 0
+}
+
+#[cfg(not(unix))]
+pub fn has_setid(_src: &Metadata) -> bool {
+    false
+}
+
+fn copied_permissions(src: &Metadata) -> fs::Permissions {
+    #[allow(unused_mut)]
+    let mut permissions = src.permissions();
+    #[cfg(unix)]
+    if has_setid(src) {
+        use std::os::unix::fs::PermissionsExt;
+        permissions.set_mode(permissions.mode() & !0o6000);
+    }
+    permissions
 }
 
 fn file_times(src: &Metadata) -> FileTimes {
@@ -107,7 +131,7 @@ pub fn apply(dst: &Path, src: &Metadata, times: bool, perms: bool) -> io::Result
     }
     // Permissions last: a read-only flag would block the timestamp write above.
     if perms {
-        fs::set_permissions(dst, src.permissions())?;
+        fs::set_permissions(dst, copied_permissions(src))?;
     }
     Ok(())
 }

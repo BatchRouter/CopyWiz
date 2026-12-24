@@ -2,7 +2,7 @@
 
 use rayon::prelude::*;
 use std::cell::RefCell;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::Path;
 
@@ -26,6 +26,13 @@ pub fn prepare_dst(dst: &Path) -> io::Result<()> {
         Ok(m) if m.is_file() => {
             let mut p = m.permissions();
             if p.readonly() {
+                // Not `set_readonly(false)` on Unix: that would let every user write.
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    p.set_mode(p.mode() | 0o200);
+                }
+                #[cfg(not(unix))]
                 #[allow(clippy::permissions_set_readonly_false)]
                 p.set_readonly(false);
                 fs::set_permissions(dst, p)?;
@@ -272,6 +279,30 @@ fn win_copy2(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>
     Ok(OsCopyOut { times_done: ctx.done, hashes: ctx.hashes })
 }
 
+/// Create or empty the destination. On Unix it gets the source's access rights before any data,
+/// so nobody else can read a private file while it is being copied.
+fn create_dst(dst: &Path, src: &Metadata, read: bool) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(read).write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        // Writable for us even when the source isn't: `chunked_copy` opens it again.
+        let mode = src.mode() & 0o777 | 0o200;
+        let file = options.mode(mode).open(dst)?;
+        // An existing file keeps its old rights. If they can't be changed, `meta` reports it later.
+        if file.metadata()?.mode() & 0o777 & !mode != 0 {
+            let _ = file.set_permissions(fs::Permissions::from_mode(mode));
+        }
+        Ok(file)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = src;
+        options.open(dst)
+    }
+}
+
 /// Rung 3: single-threaded read/write loop, optionally hashing as the bytes pass by.
 /// Returns the still-open destination so metadata can be set without reopening the file.
 ///
@@ -285,12 +316,13 @@ fn win_copy2(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>
 pub fn buffered_copy(
     src: &Path,
     dst: &Path,
+    meta: &Metadata,
     size_hint: u64,
     hash: bool,
     src_flags: u32,
 ) -> io::Result<(Option<(Digest, blake3::Hash)>, File)> {
     let mut input = open_src(src, src_flags)?;
-    let mut output = OpenOptions::new().read(hash).write(true).create(true).truncate(true).open(dst)?;
+    let mut output = create_dst(dst, meta, hash)?;
     if size_hint > 0 {
         output.set_len(size_hint)?;
     }
@@ -362,13 +394,14 @@ fn hash_file_range(f: &File, len: u64) -> io::Result<blake3::Hash> {
 pub fn chunked_copy(
     src: &Path,
     dst: &Path,
+    meta: &Metadata,
     size: u64,
     chunk: u64,
     hash: bool,
 ) -> io::Result<(Option<Digest>, File)> {
     // Create and pre-size the destination so chunks can land anywhere, in any order.
     // This handle stays open so metadata can be applied at the end without a reopen.
-    let out = File::create(dst)?;
+    let out = create_dst(dst, meta, false)?;
     out.set_len(size)?;
     let ranges = chunk_ranges(size, chunk);
     let hashes: Vec<Option<blake3::Hash>> = ranges
@@ -550,5 +583,27 @@ mod tests {
         assert!(clone_file(&old.with_extension("missing"), &old).is_err());
         assert_eq!(fs::read(&old).unwrap(), b"old");
         fs::remove_file(&old).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_files_are_private_from_the_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cwz-modes-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (src, new, old) = (dir.join("src"), dir.join("new"), dir.join("old"));
+        for (path, mode) in [(&src, 0o400), (&old, 0o644)] {
+            fs::write(path, b"x").unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        }
+        let meta = fs::metadata(&src).unwrap();
+        for dst in [&new, &old] {
+            let file = create_dst(dst, &meta, false).unwrap();
+            assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        fs::set_permissions(&old, fs::Permissions::from_mode(0o444)).unwrap();
+        prepare_dst(&old).unwrap();
+        assert_eq!(fs::metadata(&old).unwrap().permissions().mode() & 0o777, 0o644);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }
