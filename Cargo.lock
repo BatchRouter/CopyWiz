@@ -646,7 +646,7 @@ dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
  "winresource",
- "wiz-ui 0.3.0 (git+https://github.com/BatchRouter/CoreWiz.git?rev=6bab07ae9ed3986633e2f84419a5c9fdaf408e2d)",
+ "wiz-ui",
 ]
 
 [[package]]
@@ -1080,7 +1080,7 @@ dependencies = [
 [[package]]
 name = "filewiz"
 version = "0.1.4"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=148f2fb3db91eddf037b9c9283d741d7061d1589#148f2fb3db91eddf037b9c9283d741d7061d1589"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=16d4736a21de28fa5fcdcd407c553d21a56200a1#16d4736a21de28fa5fcdcd407c553d21a56200a1"
 dependencies = [
  "copywiz-core",
  "eframe",
@@ -1094,7 +1094,7 @@ dependencies = [
  "windows-core",
  "windows-sys 0.61.2",
  "winresource",
- "wiz-ui 0.3.0 (git+https://github.com/BatchRouter/CoreWiz.git?rev=f69d236fd24e25ed736219b54659f7bb670fb6f0)",
+ "wiz-ui",
  "x11rb",
 ]
 
@@ -3811,7 +3811,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=6bab07ae9ed3986633e2f84419a5c9fdaf408e2d#6bab07ae9ed3986633e2f84419a5c9fdaf408e2d"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=94eb24ce4cdb07f0fa1cef0663ba0115186c63ef#94eb24ce4cdb07f0fa1cef0663ba0115186c63ef"
 dependencies = [
  "ahash",
  "android-activity",
@@ -3895,16 +3895,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "wiz-ui"
 version = "0.3.0"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=6bab07ae9ed3986633e2f84419a5c9fdaf408e2d#6bab07ae9ed3986633e2f84419a5c9fdaf408e2d"
-dependencies = [
- "egui",
- "png 0.18.1",
-]
-
-[[package]]
-name = "wiz-ui"
-version = "0.3.0"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=f69d236fd24e25ed736219b54659f7bb670fb6f0#f69d236fd24e25ed736219b54659f7bb670fb6f0"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=94eb24ce4cdb07f0fa1cef0663ba0115186c63ef#94eb24ce4cdb07f0fa1cef0663ba0115186c63ef"
 dependencies = [
  "egui",
  "png 0.18.1",
