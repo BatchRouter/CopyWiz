@@ -47,3 +47,7 @@ opt-level = 3
 inherits = "release"
 lto = false
 codegen-units = 16
+
+# Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
+[patch.crates-io]
+winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "f69d236fd24e25ed736219b54659f7bb670fb6f0" }
