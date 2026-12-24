@@ -21,6 +21,13 @@ def steps_to(place, focus):
     return steps
 
 
+def takes(data):
+    """Whether CopyWiz can paste this: only files of this computer, and not too many."""
+    # "copy" or "cut", then one address on each line.
+    uris = [line for line in data.rstrip(b"\0").splitlines()[1:] if line]
+    return 0 < len(uris) <= 16384 and all(uri.startswith(b"file://") for uri in uris)
+
+
 class CopyWizPaste(GObject.GObject, Nemo.LocationWidgetProvider):
     def __init__(self):
         super().__init__()
@@ -50,8 +57,9 @@ class CopyWizPaste(GObject.GObject, Nemo.LocationWidgetProvider):
             return False
         here = min(shown, key=lambda place: steps_to(place, focus))
         folder = Gio.File.new_for_uri(self.places[window][here]).get_path()
-        clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-        if not folder or not clipboard.wait_is_target_available(FILES):
+        files = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_contents(FILES)
+        # Everything else stays with Nemo, which can also paste from a phone or a server.
+        if not folder or files is None or not takes(files.get_data()):
             return False
         subprocess.Popen([COPYWIZ, "--paste", folder], start_new_session=True)
         return True

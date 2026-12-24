@@ -11,17 +11,31 @@ use std::path::Path;
 pub fn apply_handle(dst: &fs::File, src: &Metadata, times: bool, perms: bool) -> io::Result<()> {
     use std::os::windows::fs::MetadataExt;
     use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Storage::FileSystem::{FileBasicInfo, SetFileInformationByHandle, FILE_BASIC_INFO};
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileBasicInfo, SetFileInformationByHandle, FILE_BASIC_INFO,
+    };
     if !times && !perms {
         return Ok(());
     }
     // 0 = "leave unchanged" for every field.
     let info = FILE_BASIC_INFO {
         CreationTime: if times { src.creation_time() as i64 } else { 0 },
-        LastAccessTime: if times { src.last_access_time() as i64 } else { 0 },
-        LastWriteTime: if times { src.last_write_time() as i64 } else { 0 },
+        LastAccessTime: if times {
+            src.last_access_time() as i64
+        } else {
+            0
+        },
+        LastWriteTime: if times {
+            src.last_write_time() as i64
+        } else {
+            0
+        },
         ChangeTime: 0,
-        FileAttributes: if perms { settable_attributes(src.file_attributes()) } else { 0 },
+        FileAttributes: if perms {
+            settable_attributes(src.file_attributes())
+        } else {
+            0
+        },
     };
     // SAFETY: valid open handle with write access; info is a properly sized FILE_BASIC_INFO.
     let ok = unsafe {
@@ -165,7 +179,9 @@ pub fn apply_owner(dst: &Path, src: &Metadata) -> io::Result<()> {
 /// Things v0.1 does not carry across, reported with every run so nobody mistakes "done" for "identical".
 pub fn limitations() -> Vec<String> {
     let mut v = vec![
-        "ACLs / security descriptors are not copied (destination inherits its parent's)".to_string(),
+        "ACLs / security descriptors are not copied (destination inherits its parent's)"
+            .to_string(),
+        "sparse files may be written out in full and take more room on the destination".to_string(),
     ];
     if cfg!(windows) {
         v.push("NTFS alternate data streams are kept only by the os_copy strategy".into());

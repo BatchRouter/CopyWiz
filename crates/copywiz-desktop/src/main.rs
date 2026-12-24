@@ -254,6 +254,9 @@ impl Desktop {
                 &mut options.verify,
                 "Check every copied byte with BLAKE3",
             );
+            if options.verify {
+                ui.weak("The check may read the copy from memory rather than from the drive.");
+            }
             checkbox(ui, &mut options.preserve_times, "Keep timestamps");
             checkbox(ui, &mut options.preserve_permissions, "Keep permissions");
             #[cfg(unix)]

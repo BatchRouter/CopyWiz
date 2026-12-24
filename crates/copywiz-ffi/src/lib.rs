@@ -2,12 +2,12 @@
 //! the full summary available as JSON, cancellation through a handle.
 //! The matching header is `include/copywiz.h`.
 
+use copywiz_core::{copy, Options};
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use copywiz_core::{copy, Options};
 
 #[repr(C)]
 pub struct CwzOptions {
@@ -95,7 +95,9 @@ pub unsafe extern "C" fn cwz_copy(
         out.write(CwzSummary::default());
     }
     let run = || -> i32 {
-        let (Some(src), Some(dst)) = (cstr(src), cstr(dst)) else { return CWZ_ERR_ARGS };
+        let (Some(src), Some(dst)) = (cstr(src), cstr(dst)) else {
+            return CWZ_ERR_ARGS;
+        };
         let mut o = Options::default();
         if let Some(z) = opts.as_ref() {
             o.threads = z.threads as usize;
@@ -116,10 +118,15 @@ pub unsafe extern "C" fn cwz_copy(
                         verify_mismatches: s.verify_mismatches,
                         errors_total: s.errors_total,
                         elapsed_secs: s.elapsed_secs,
-                        json: CString::new(s.to_json()).map_or(std::ptr::null_mut(), CString::into_raw),
+                        json: CString::new(s.to_json())
+                            .map_or(std::ptr::null_mut(), CString::into_raw),
                     };
                 }
-                if s.ok() { CWZ_OK } else { CWZ_PARTIAL }
+                if s.ok() {
+                    CWZ_OK
+                } else {
+                    CWZ_PARTIAL
+                }
             }
             Err(_) => CWZ_ERR_IO,
         }

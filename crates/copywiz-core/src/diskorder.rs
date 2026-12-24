@@ -19,9 +19,9 @@ pub fn dir_keys(dir: &Path) -> HashMap<OsString, u64> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FileIdBothDirectoryInfo, FileIdBothDirectoryRestartInfo, GetFileInformationByHandleEx,
-        FILE_FLAG_BACKUP_SEMANTICS, FILE_ID_BOTH_DIR_INFO, FILE_LIST_DIRECTORY, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        OPEN_EXISTING,
+        CreateFileW, FileIdBothDirectoryInfo, FileIdBothDirectoryRestartInfo,
+        GetFileInformationByHandleEx, FILE_FLAG_BACKUP_SEMANTICS, FILE_ID_BOTH_DIR_INFO,
+        FILE_LIST_DIRECTORY, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
     };
 
     let mut out = HashMap::new();
@@ -61,7 +61,10 @@ pub fn dir_keys(dir: &Path) -> HashMap<OsString, u64> {
             let name_len = rec.FileNameLength as usize / 2;
             // SAFETY: FileName holds FileNameLength bytes inside the same record.
             let name = unsafe { std::slice::from_raw_parts(rec.FileName.as_ptr(), name_len) };
-            out.insert(OsString::from_wide(name), rec.FileId as u64 & ((1 << 48) - 1));
+            out.insert(
+                OsString::from_wide(name),
+                rec.FileId as u64 & ((1 << 48) - 1),
+            );
             if rec.NextEntryOffset == 0 {
                 break;
             }
@@ -93,7 +96,9 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
         assert!(keys.contains_key(std::ffi::OsStr::new("sub")));
         assert!(keys.contains_key(std::ffi::OsStr::new("f299")));
-        let mut ids: Vec<u64> = (0..300).map(|i| keys[std::ffi::OsStr::new(&format!("f{i}"))]).collect();
+        let mut ids: Vec<u64> = (0..300)
+            .map(|i| keys[std::ffi::OsStr::new(&format!("f{i}"))])
+            .collect();
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), 300);

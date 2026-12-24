@@ -131,7 +131,10 @@ fn hash_handle(h: windows_sys::Win32::Foundation::HANDLE, len: u64) -> io::Resul
             let want = ((len - off) as usize).min(buf.len());
             let n = read_full_at(&f, &mut buf[..want], off)?;
             if n == 0 {
-                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "short read while hashing"));
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "short read while hashing",
+                ));
             }
             hasher.update(&buf[..n]);
             off += n as u64;
@@ -148,13 +151,17 @@ pub(crate) fn wide_path(p: &Path) -> Vec<u16> {
     let abs = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
     let w: Vec<u16> = abs.as_os_str().encode_wide().collect();
     let bs = b'\\' as u16;
-    let mut v: Vec<u16> = if w.starts_with(&[bs, bs, b'?' as u16, bs]) || w.starts_with(&[bs, bs, b'.' as u16, bs]) {
-        w
-    } else if w.starts_with(&[bs, bs]) {
-        r"\\?\UNC\".encode_utf16().chain(w[2..].iter().copied()).collect()
-    } else {
-        r"\\?\".encode_utf16().chain(w).collect()
-    };
+    let mut v: Vec<u16> =
+        if w.starts_with(&[bs, bs, b'?' as u16, bs]) || w.starts_with(&[bs, bs, b'.' as u16, bs]) {
+            w
+        } else if w.starts_with(&[bs, bs]) {
+            r"\\?\UNC\"
+                .encode_utf16()
+                .chain(w[2..].iter().copied())
+                .collect()
+        } else {
+            r"\\?\".encode_utf16().chain(w).collect()
+        };
     v.push(0);
     v
 }
@@ -164,8 +171,8 @@ fn win_copy(src: &Path, dst: &Path, how: &WinCopy, meter: &Meter) -> io::Result<
     use std::ffi::c_void;
     use windows_sys::Win32::Foundation::{FILETIME, HANDLE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        CopyFileExW, SetFileTime, CALLBACK_CHUNK_FINISHED, COPY_FILE_NO_BUFFERING, LPPROGRESS_ROUTINE_CALLBACK_REASON,
-        PROGRESS_CANCEL, PROGRESS_CONTINUE,
+        CopyFileExW, SetFileTime, CALLBACK_CHUNK_FINISHED, COPY_FILE_NO_BUFFERING,
+        LPPROGRESS_ROUTINE_CALLBACK_REASON, PROGRESS_CANCEL, PROGRESS_CONTINUE,
     };
 
     struct Ctx<'a> {
@@ -179,7 +186,10 @@ fn win_copy(src: &Path, dst: &Path, how: &WinCopy, meter: &Meter) -> io::Result<
         hashes: Option<(blake3::Hash, blake3::Hash)>,
     }
     fn ft(v: u64) -> FILETIME {
-        FILETIME { dwLowDateTime: v as u32, dwHighDateTime: (v >> 32) as u32 }
+        FILETIME {
+            dwLowDateTime: v as u32,
+            dwHighDateTime: (v >> 32) as u32,
+        }
     }
     unsafe extern "system" fn progress(
         _total: i64,
@@ -203,7 +213,8 @@ fn win_copy(src: &Path, dst: &Path, how: &WinCopy, meter: &Meter) -> io::Result<
         }
         if ctx.want && !ctx.done && !dst.is_null() && dst != INVALID_HANDLE_VALUE {
             // SAFETY: CopyFileExW's own open destination handle; null = leave last-write time alone.
-            ctx.done = unsafe { SetFileTime(dst, &ctx.created, &ctx.accessed, std::ptr::null()) } != 0;
+            ctx.done =
+                unsafe { SetFileTime(dst, &ctx.created, &ctx.accessed, std::ptr::null()) } != 0;
         }
         // Main data stream finished: hash both sides through these handles. If the destination
         // handle can't be read, `hashes` stays None and the caller verifies by reopening.
@@ -223,13 +234,32 @@ fn win_copy(src: &Path, dst: &Path, how: &WinCopy, meter: &Meter) -> io::Result<
         PROGRESS_CONTINUE
     }
 
-    let &WinCopy { unbuffered, times, extra_flags, .. } = how;
+    let &WinCopy {
+        unbuffered,
+        times,
+        extra_flags,
+        ..
+    } = how;
     let (c, a) = times.unwrap_or((0, 0));
     let verify = how.verify && !unbuffered; // unbuffered handles need aligned reads: verify by reopening
     let follow = meter.follows(fs::metadata(src)?.len());
-    let mut ctx = Ctx { meter, seen: 0, created: ft(c), accessed: ft(a), want: times.is_some(), done: false, verify, hashes: None };
+    let mut ctx = Ctx {
+        meter,
+        seen: 0,
+        created: ft(c),
+        accessed: ft(a),
+        want: times.is_some(),
+        done: false,
+        verify,
+        hashes: None,
+    };
     let (s, d) = (wide_path(src), wide_path(dst));
-    let flags = extra_flags | if unbuffered { COPY_FILE_NO_BUFFERING } else { 0 };
+    let flags = extra_flags
+        | if unbuffered {
+            COPY_FILE_NO_BUFFERING
+        } else {
+            0
+        };
     // SAFETY: NUL-terminated paths; callback + context valid for the duration of the call.
     let ok = unsafe {
         CopyFileExW(
@@ -244,7 +274,10 @@ fn win_copy(src: &Path, dst: &Path, how: &WinCopy, meter: &Meter) -> io::Result<
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
-    Ok(OsCopyOut { times_done: ctx.done, hashes: ctx.hashes })
+    Ok(OsCopyOut {
+        times_done: ctx.done,
+        hashes: ctx.hashes,
+    })
 }
 
 /// CopyFile2 variant of [`win_copy`]: same tricks (times + hashes through its own handles),
@@ -254,8 +287,9 @@ fn win_copy2(src: &Path, dst: &Path, how: &WinCopy) -> io::Result<OsCopyOut> {
     use std::ffi::c_void;
     use windows_sys::Win32::Foundation::{FILETIME, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        CopyFile2, SetFileTime, COPYFILE2_CALLBACK_STREAM_FINISHED, COPYFILE2_EXTENDED_PARAMETERS, COPYFILE2_MESSAGE,
-        COPYFILE2_MESSAGE_ACTION, COPYFILE2_PROGRESS_CONTINUE, COPY_FILE_NO_BUFFERING,
+        CopyFile2, SetFileTime, COPYFILE2_CALLBACK_STREAM_FINISHED, COPYFILE2_EXTENDED_PARAMETERS,
+        COPYFILE2_MESSAGE, COPYFILE2_MESSAGE_ACTION, COPYFILE2_PROGRESS_CONTINUE,
+        COPY_FILE_NO_BUFFERING,
     };
 
     struct Ctx {
@@ -267,9 +301,15 @@ fn win_copy2(src: &Path, dst: &Path, how: &WinCopy) -> io::Result<OsCopyOut> {
         hashes: Option<(blake3::Hash, blake3::Hash)>,
     }
     fn ft(v: u64) -> FILETIME {
-        FILETIME { dwLowDateTime: v as u32, dwHighDateTime: (v >> 32) as u32 }
+        FILETIME {
+            dwLowDateTime: v as u32,
+            dwHighDateTime: (v >> 32) as u32,
+        }
     }
-    unsafe extern "system" fn progress(msg: *const COPYFILE2_MESSAGE, data: *const c_void) -> COPYFILE2_MESSAGE_ACTION {
+    unsafe extern "system" fn progress(
+        msg: *const COPYFILE2_MESSAGE,
+        data: *const c_void,
+    ) -> COPYFILE2_MESSAGE_ACTION {
         // SAFETY: `data` is our &mut Ctx (alive for the CopyFile2 call); `msg` is valid for this call.
         let (ctx, msg) = unsafe { (&mut *(data as *mut Ctx), &*msg) };
         if msg.Type == COPYFILE2_CALLBACK_STREAM_FINISHED {
@@ -279,7 +319,9 @@ fn win_copy2(src: &Path, dst: &Path, how: &WinCopy) -> io::Result<OsCopyOut> {
             if info.dwStreamNumber == 1 && !df.is_null() && df != INVALID_HANDLE_VALUE {
                 if ctx.want && !ctx.done {
                     // SAFETY: CopyFile2's own open destination handle.
-                    ctx.done = unsafe { SetFileTime(df, &ctx.created, &ctx.accessed, std::ptr::null()) } != 0;
+                    ctx.done =
+                        unsafe { SetFileTime(df, &ctx.created, &ctx.accessed, std::ptr::null()) }
+                            != 0;
                 }
                 if ctx.verify && ctx.hashes.is_none() && !sf.is_null() {
                     let len = info.uliStreamSize;
@@ -292,13 +334,30 @@ fn win_copy2(src: &Path, dst: &Path, how: &WinCopy) -> io::Result<OsCopyOut> {
         COPYFILE2_PROGRESS_CONTINUE
     }
 
-    let &WinCopy { unbuffered, times, extra_flags, .. } = how;
+    let &WinCopy {
+        unbuffered,
+        times,
+        extra_flags,
+        ..
+    } = how;
     let (c, a) = times.unwrap_or((0, 0));
     let verify = how.verify && !unbuffered;
-    let mut ctx = Ctx { created: ft(c), accessed: ft(a), want: times.is_some(), done: false, verify, hashes: None };
+    let mut ctx = Ctx {
+        created: ft(c),
+        accessed: ft(a),
+        want: times.is_some(),
+        done: false,
+        verify,
+        hashes: None,
+    };
     let params = COPYFILE2_EXTENDED_PARAMETERS {
         dwSize: std::mem::size_of::<COPYFILE2_EXTENDED_PARAMETERS>() as u32,
-        dwCopyFlags: extra_flags | if unbuffered { COPY_FILE_NO_BUFFERING } else { 0 },
+        dwCopyFlags: extra_flags
+            | if unbuffered {
+                COPY_FILE_NO_BUFFERING
+            } else {
+                0
+            },
         pfCancel: std::ptr::null_mut(),
         pProgressRoutine: (times.is_some() || verify).then_some(progress as _),
         pvCallbackContext: (&mut ctx as *mut Ctx).cast(),
@@ -308,10 +367,31 @@ fn win_copy2(src: &Path, dst: &Path, how: &WinCopy) -> io::Result<OsCopyOut> {
     let hr = unsafe { CopyFile2(s.as_ptr(), d.as_ptr(), &params) };
     if hr < 0 {
         // HRESULT_FROM_WIN32 -> the Win32 code; otherwise keep the raw HRESULT.
-        let code = if (hr as u32 >> 16) & 0x1fff == 7 { hr & 0xffff } else { hr };
+        let code = if (hr as u32 >> 16) & 0x1fff == 7 {
+            hr & 0xffff
+        } else {
+            hr
+        };
         return Err(io::Error::from_raw_os_error(code));
     }
-    Ok(OsCopyOut { times_done: ctx.done, hashes: ctx.hashes })
+    Ok(OsCopyOut {
+        times_done: ctx.done,
+        hashes: ctx.hashes,
+    })
+}
+
+/// Create an empty file at `dst`, private like the source. Fails when something has the name.
+pub fn claim(dst: &Path, src: &Metadata) -> io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        options.mode(src.mode() & 0o777 | 0o200);
+    }
+    #[cfg(not(unix))]
+    let _ = src;
+    options.open(dst).map(drop)
 }
 
 /// Create or empty the destination. On Unix it gets the source's access rights before any data,
@@ -386,7 +466,10 @@ pub fn buffered_copy(
         output.set_len(written)?;
     }
     let pair = match hasher {
-        Some(h) => Some((Digest::Whole(h.finalize()), hash_file_range(&output, written)?)),
+        Some(h) => Some((
+            Digest::Whole(h.finalize()),
+            hash_file_range(&output, written)?,
+        )),
         None => None,
     };
     Ok((pair, output))
@@ -414,7 +497,10 @@ fn hash_file_range(f: &File, len: u64) -> io::Result<blake3::Hash> {
             let want = ((len - off) as usize).min(buf.len());
             let n = read_full_at(f, &mut buf[..want], off)?;
             if n == 0 {
-                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "short read while hashing"));
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "short read while hashing",
+                ));
             }
             hasher.update(&buf[..n]);
             off += n as u64;
@@ -448,10 +534,24 @@ pub fn chunked_copy(
         .par_iter()
         .map(|&(off, len)| copy_range(src, dst, off, len, hash, meter))
         .collect::<io::Result<_>>()?;
-    Ok((hash.then(|| Digest::Chunks(hashes.into_iter().flatten().collect())), out))
+    // Only the size seen by the scan was copied: a file that grew would be cut off.
+    if fs::metadata(src)?.len() != size {
+        return Err(io::Error::other("the source changed size during the copy"));
+    }
+    Ok((
+        hash.then(|| Digest::Chunks(hashes.into_iter().flatten().collect())),
+        out,
+    ))
 }
 
-fn copy_range(src: &Path, dst: &Path, off: u64, len: u64, hash: bool, meter: &Meter) -> io::Result<Option<blake3::Hash>> {
+fn copy_range(
+    src: &Path,
+    dst: &Path,
+    off: u64,
+    len: u64,
+    hash: bool,
+    meter: &Meter,
+) -> io::Result<Option<blake3::Hash>> {
     let input = File::open(src)?;
     let output = OpenOptions::new().write(true).open(dst)?;
     // Linux: when we don't need to see the bytes, let the kernel move them
@@ -466,7 +566,14 @@ fn copy_range(src: &Path, dst: &Path, off: u64, len: u64, hash: bool, meter: &Me
 }
 
 /// Read and write one range, optionally hashing as the bytes pass by.
-fn range_copy(input: &File, output: &File, off: u64, len: u64, mut hasher: Option<&mut blake3::Hasher>, meter: &Meter) -> io::Result<()> {
+fn range_copy(
+    input: &File,
+    output: &File,
+    off: u64,
+    len: u64,
+    mut hasher: Option<&mut blake3::Hasher>,
+    meter: &Meter,
+) -> io::Result<()> {
     BUF.with(|b| -> io::Result<()> {
         let mut buf = b.borrow_mut();
         let mut done = 0u64;
@@ -474,7 +581,10 @@ fn range_copy(input: &File, output: &File, off: u64, len: u64, mut hasher: Optio
             let want = ((len - done) as usize).min(buf.len());
             let n = read_full_at(input, &mut buf[..want], off + done)?;
             if n == 0 {
-                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "source shrank during copy"));
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "source shrank during copy",
+                ));
             }
             if let Some(h) = hasher.as_mut() {
                 h.update(&buf[..n]);
@@ -490,20 +600,43 @@ fn range_copy(input: &File, output: &File, off: u64, len: u64, mut hasher: Optio
 /// copy_file_range over one range. `Ok(false)` = the kernel can't do it for this pair of files
 /// (cross-filesystem since 5.19, old kernel, special filesystem); the caller falls back.
 #[cfg(target_os = "linux")]
-fn kernel_copy_range(input: &File, output: &File, off: u64, len: u64, meter: &Meter) -> io::Result<bool> {
+fn kernel_copy_range(
+    input: &File,
+    output: &File,
+    off: u64,
+    len: u64,
+    meter: &Meter,
+) -> io::Result<bool> {
     use rustix::io::Errno;
     let (mut off_in, mut off_out, mut left) = (off, off, len);
-    let most = if meter.follows(u64::MAX) { STEP } else { 1 << 30 };
+    let most = if meter.follows(u64::MAX) {
+        STEP
+    } else {
+        1 << 30
+    };
     while left > 0 {
         let want = left.min(most) as usize;
-        match rustix::fs::copy_file_range(input, Some(&mut off_in), output, Some(&mut off_out), want) {
-            Ok(0) => return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "source shrank during copy")),
+        match rustix::fs::copy_file_range(
+            input,
+            Some(&mut off_in),
+            output,
+            Some(&mut off_out),
+            want,
+        ) {
+            Ok(0) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "source shrank during copy",
+                ))
+            }
             Ok(n) => {
                 left -= n as u64;
                 meter.step(n as u64)?;
             }
             Err(Errno::INTR) => {}
-            Err(Errno::XDEV | Errno::NOSYS | Errno::OPNOTSUPP | Errno::INVAL) if left == len => return Ok(false),
+            Err(Errno::XDEV | Errno::NOSYS | Errno::OPNOTSUPP | Errno::INVAL) if left == len => {
+                return Ok(false)
+            }
             Err(e) => return Err(e.into()),
         }
     }
@@ -548,7 +681,10 @@ fn hash_range(path: &Path, off: u64, len: u64) -> io::Result<blake3::Hash> {
             let want = ((len - done) as usize).min(buf.len());
             let n = read_full_at(&f, &mut buf[..want], off + done)?;
             if n == 0 {
-                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "file shorter than expected"));
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "file shorter than expected",
+                ));
             }
             h.update(&buf[..n]);
             done += n as u64;
@@ -627,6 +763,17 @@ mod tests {
     }
 
     #[test]
+    fn a_source_that_grew_since_the_scan_is_not_cut_off() {
+        let src = std::env::temp_dir().join(format!("cwz-grown-{}", std::process::id()));
+        let dst = src.with_extension("copy");
+        fs::write(&src, b"longer than before").unwrap();
+        let meta = fs::metadata(&src).unwrap();
+        assert!(chunked_copy(&src, &dst, &meta, 6, 4, false, &Meter::new(None, None)).is_err());
+        fs::remove_file(&src).unwrap();
+        fs::remove_file(&dst).unwrap();
+    }
+
+    #[test]
     fn a_missing_source_leaves_the_old_copy() {
         let old = std::env::temp_dir().join(format!("cwz-keep-{}", std::process::id()));
         fs::write(&old, b"old").unwrap();
@@ -653,7 +800,10 @@ mod tests {
         }
         fs::set_permissions(&old, fs::Permissions::from_mode(0o444)).unwrap();
         prepare_dst(&old).unwrap();
-        assert_eq!(fs::metadata(&old).unwrap().permissions().mode() & 0o777, 0o644);
+        assert_eq!(
+            fs::metadata(&old).unwrap().permissions().mode() & 0o777,
+            0o644
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 }
