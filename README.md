@@ -74,9 +74,24 @@ In this generated example, `cwz copy --verify ./Photos ./Photos-verified` report
 
 Run `cwz desktop`, or open CopyWiz from the Windows Start menu after using Setup. From a portable archive, extract it and run `copywiz-desktop` (`copywiz-desktop.exe` on Windows).
 
-Choose a file or folder, then choose the existing folder where the copy should go. Keep the original name or enter a new one. Open **Copy options** to enable **Verify copied bytes with BLAKE3**, select metadata to keep, or adjust the worker count. Select **Copy** and read the verification and metadata report when it finishes.
+Choose a file or folder, then choose the existing folder where the copy should go. Keep the original name or enter a new one. Open **Copy options** to enable **Check every copied byte with BLAKE3**, select metadata to keep, or adjust the worker count. Select **Copy**. While it runs, the window shows the current file, the files and bytes that are done and left, the time that is left, and a graph of the speed. You can pause the copy or stop it. The verification and metadata report follows when it finishes.
 
 The desktop stages transfers on the destination filesystem, then places completed copies under a new name. It refuses to overwrite a file or merge into an existing folder. Cancellation waits for in-flight file operations and discards the staged copy. The destination filesystem must support renaming without replacement.
+
+#### Paste with CopyWiz in your file manager
+
+Turn on **Paste with CopyWiz** in the window, or run `copywiz-desktop --take-over on`. Turn it off the same way, and CopyWiz removes what it added.
+
+| File manager | Ctrl+V | Right-click menu |
+|---|---|---|
+| Nemo with the package python-nemo | CopyWiz | Paste with CopyWiz |
+| Nemo | Nemo | Paste with CopyWiz |
+| Nautilus | Nautilus | Scripts, Paste with CopyWiz |
+| Dolphin | Dolphin | Paste with CopyWiz |
+| Explorer | Windows | Paste with CopyWiz (Windows 11: under "Show more options") |
+| Finder | macOS | Not yet |
+
+A window with the progress opens when the copy takes longer than a moment. On Linux, a file whose name is taken gets a new name next to the old one. Windows asks what to do.
 
 ### Terminal
 

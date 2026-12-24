@@ -167,10 +167,10 @@ fn finish(
 }
 
 fn cancelled(options: &Options) -> bool {
-    options
-        .cancel
-        .as_ref()
-        .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    let flag = options.cancel.as_ref();
+    let live = options.live.as_ref();
+    flag.is_some_and(|flag| flag.load(Ordering::Relaxed))
+        || live.is_some_and(|live| live.is_stopped())
 }
 
 /// Promote the staged copy on the same filesystem. The kernel checks for an existing
