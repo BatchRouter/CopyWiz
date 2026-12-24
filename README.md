@@ -115,6 +115,8 @@ For a disposable demo, make a `Photos` folder in an empty directory and place an
 
 CopyWiz preserves supported timestamps and permissions. Windows ACLs, owners and hard-link relationships on Windows, and Unix extended attributes are outside current preservation support. The native Windows copy path can carry NTFS alternate data streams, subject to destination filesystem support. Review the report when metadata matters.
 
+When you copy a folder over an existing one, a link in the destination that is in the way of a copied file or folder is replaced, so nothing is written outside the destination.
+
 ## Research and benchmarks
 
 <a id="the-race"></a>

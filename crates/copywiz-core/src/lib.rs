@@ -204,6 +204,8 @@ const COUNT_VERIFY_REOPEN: usize = 5;
 
 struct Shared<'a> {
     opts: &'a Options,
+    /// Copying a tree into a folder that was already there: look at each target before writing it.
+    check_dst: bool,
     cfg: PlanConfig,
     same_volume: bool,
     src_medium: medium::Medium,
@@ -262,6 +264,8 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     let streaming = is_dir && opts.pipeline;
     let mut scan = Scan::default();
     let dirs_created: u64;
+    // Nothing can be in the way inside a folder this run creates.
+    let existed = dst.exists();
 
     // A spinning source is read in on-disk order unless the user picked an order (dev-12,
     // 18,573 files HDD->SSD, medians of 5: disk order 11.9-12.2 s, tight; walk order 13.2 s,
@@ -273,6 +277,12 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     };
     if is_dir {
         fs::create_dir_all(dst)?;
+        if inside(dst, src)? {
+            if !existed {
+                let _ = fs::remove_dir(dst);
+            }
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "the destination is the source folder or lies inside it"));
+        }
         if !streaming {
             scan_tree(src, dst, &mut scan, &mut |_| {}, None, order == Order::Disk);
         }
@@ -282,6 +292,9 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         } else {
             dst.to_path_buf()
         };
+        if same_file(src, &target) {
+            return Err(same_file_error());
+        }
         if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
             fs::create_dir_all(parent)?;
         }
@@ -322,6 +335,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     let mut shared = Shared {
         closer,
         opts,
+        check_dst: is_dir && existed,
         cfg: PlanConfig { allow_clone: opts.allow_clone, verify: opts.verify, chunk_threshold: opts.chunk_threshold },
         same_volume: same_volume(src, &volume_probe),
         src_medium,
@@ -577,6 +591,9 @@ fn work(sh: &Shared, job: &FileJob) {
 }
 
 fn copy_one(sh: &Shared, job: &FileJob) -> Result<(), (&'static str, io::Error)> {
+    if sh.check_dst {
+        clear_target(job).map_err(|e| ("prepare", e))?;
+    }
     let mut prepared = false;
     let facts = FileFacts {
         size: job.size,
@@ -794,7 +811,8 @@ fn scan_tree(src: &Path, dst: &Path, scan: &mut Scan, sink: &mut dyn FnMut(FileJ
         folder_keys.insert(src.to_path_buf(), diskorder::dir_keys(src));
     }
 
-    for entry in walkdir::WalkDir::new(src).min_depth(1).follow_links(false) {
+    let mut entries = walkdir::WalkDir::new(src).min_depth(1).follow_links(false).into_iter();
+    while let Some(entry) = entries.next() {
         let entry = match entry {
             Ok(e) => e,
             Err(e) => {
@@ -818,6 +836,12 @@ fn scan_tree(src: &Path, dst: &Path, scan: &mut Scan, sink: &mut dyn FnMut(FileJ
             }
         };
         if ft.is_dir() {
+            // Writing through a link left at the destination would put files outside it.
+            if let Err(e) = remove_link(&target) {
+                scan.errors.push((target, e));
+                entries.skip_current_dir();
+                continue;
+            }
             if let Some(n) = mkdir.as_deref_mut() {
                 match fs::create_dir(&target) {
                     Ok(()) => *n += 1,
@@ -859,6 +883,70 @@ fn scan_tree(src: &Path, dst: &Path, scan: &mut Scan, sink: &mut dyn FnMut(FileJ
             *scan.dropped.entry("special_files_skipped".into()).or_default() += 1;
         }
     }
+}
+
+/// Remove `path` if it is a symbolic link or a junction; leave anything else alone.
+/// Returns whether something else is there.
+fn remove_link(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        // A volume mounted as a folder looks like a junction to its root, but it belongs to the destination.
+        #[cfg(windows)]
+        Ok(m) if m.is_symlink() && fs::read_link(path).is_ok_and(|t| t.to_str().is_some_and(|t| t.starts_with(r"\\?\Volume{") && t.ends_with(r"}\"))) => Ok(true),
+        Ok(m) if m.is_symlink() => fs::remove_file(path).or_else(|_| fs::remove_dir(path)).map(|()| false),
+        Ok(_) => Ok(true),
+        Err(_) => Ok(false),
+    }
+}
+
+/// Make sure writing `job.dst` changes neither a file outside the destination nor the source.
+fn clear_target(job: &FileJob) -> io::Result<()> {
+    if remove_link(&job.dst)? && same_file(&job.src, &job.dst) {
+        return Err(same_file_error());
+    }
+    Ok(())
+}
+
+fn same_file_error() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, "source and destination are the same file")
+}
+
+/// Whether `path` is `folder` or lies somewhere inside it. Both must exist.
+fn inside(path: &Path, folder: &Path) -> io::Result<bool> {
+    // Some Windows drivers (RAM disks) can't resolve a path; make it absolute at least.
+    let real = |p: &Path| fs::canonicalize(p).or_else(|_| std::path::absolute(p));
+    let (path, folder) = (real(path)?, real(folder)?);
+    // Compare identities too: one folder can have several paths (bind mounts, mapped drives).
+    Ok(path.starts_with(&folder) || path.ancestors().any(|p| same_file(p, &folder)))
+}
+
+/// Whether two paths lead to the same file or folder (the same path, a link or a hard link).
+fn same_file(a: &Path, b: &Path) -> bool {
+    matches!((identity(a), identity(b)), (Some(a), Some(b)) if a == b)
+}
+
+#[cfg(unix)]
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
+}
+
+/// Volume and file number, read through a handle that asks for no access to the data.
+#[cfg(windows)]
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+    };
+    let file = fs::OpenOptions::new().access_mode(0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(path).ok()?;
+    // SAFETY: plain-old-data out struct, zeroed.
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: valid open handle and out pointer.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) } == 0 {
+        return None;
+    }
+    let number = u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow);
+    // Some network filesystems have no file numbers and report 0 for every file.
+    (number != 0).then_some((u64::from(info.dwVolumeSerialNumber), number))
 }
 
 #[cfg(unix)]

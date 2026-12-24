@@ -155,6 +155,43 @@ fn single_file_into_directory() {
 }
 
 #[test]
+fn never_copies_onto_the_source() {
+    let src = tmp("self-src");
+    let file = src.join("a/small.txt");
+    make_tree(&src);
+    let before = fs::read(&file).unwrap();
+    for pipeline in [false, true] {
+        let opts = Options { pipeline, ..Options::default() };
+        assert!(copy(&file, &file, &opts).is_err());
+        assert!(copy(&file, &src.join("a"), &opts).is_err());
+        for dst in [src.clone(), src.join("a"), src.join("a/new"), src.join("a/../new")] {
+            assert!(copy(&src, &dst, &opts).is_err(), "{dst:?}");
+        }
+    }
+    assert!(!src.join("a/new").exists());
+    assert_eq!(fs::read(&file).unwrap(), before);
+    cleanup(&src);
+}
+
+#[test]
+fn hard_link_to_the_source_is_not_overwritten() {
+    let (src, dst) = (tmp("alias-src"), tmp("alias-dst"));
+    fs::create_dir_all(&src).unwrap();
+    fs::create_dir_all(&dst).unwrap();
+    for name in ["a", "b", "c"] {
+        fs::write(src.join(name), name).unwrap();
+        fs::hard_link(src.join(name), dst.join(name)).unwrap();
+    }
+    let s = copy(&src, &dst, &Options { allow_clone: false, ..Options::default() }).unwrap();
+    assert_eq!(s.files_failed, 3, "{s:#?}");
+    for name in ["a", "b", "c"] {
+        assert_eq!(fs::read_to_string(src.join(name)).unwrap(), name);
+    }
+    cleanup(&src);
+    cleanup(&dst);
+}
+
+#[test]
 fn cancelled_copy_is_not_ok() {
     let (src, dst) = (tmp("cancel-src"), tmp("cancel-dst"));
     make_tree(&src);
@@ -164,4 +201,33 @@ fn cancelled_copy_is_not_ok() {
     assert!(!s.ok());
     cleanup(&src);
     cleanup(&dst);
+}
+
+#[cfg(unix)]
+mod unix {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn links_at_the_destination_are_not_followed() {
+        for pipeline in [false, true] {
+            let root = tmp(&format!("links-{pipeline}"));
+            let (src, dst, outside) = (root.join("src"), root.join("dst"), root.join("outside"));
+            for d in [&src.join("sub"), &dst, &outside] {
+                fs::create_dir_all(d).unwrap();
+            }
+            fs::write(src.join("sub/new"), "new").unwrap();
+            fs::write(src.join("file"), "new").unwrap();
+            fs::write(outside.join("victim"), "keep").unwrap();
+            symlink(&outside, dst.join("sub")).unwrap();
+            symlink(outside.join("victim"), dst.join("file")).unwrap();
+            let s = copy(&src, &dst, &Options { pipeline, allow_clone: false, ..Options::default() }).unwrap();
+            assert!(s.ok(), "{s:#?}");
+            assert_eq!(fs::read_dir(&outside).unwrap().count(), 1);
+            assert_eq!(fs::read_to_string(outside.join("victim")).unwrap(), "keep");
+            assert_eq!(fs::read_to_string(dst.join("sub/new")).unwrap(), "new");
+            assert_eq!(fs::read_to_string(dst.join("file")).unwrap(), "new");
+            fs::remove_dir_all(&root).unwrap();
+        }
+    }
 }
