@@ -39,6 +39,8 @@ pub fn prepare_dst(dst: &Path) -> io::Result<()> {
 /// Rung 1: ask the filesystem to share blocks. Fails fast where unsupported (e.g. NTFS).
 pub fn clone_file(src: &Path, dst: &Path) -> io::Result<()> {
     if dst.exists() {
+        // Keep the old copy if the source can't be read.
+        File::open(src)?;
         fs::remove_file(dst)?;
     }
     reflink_copy::reflink(src, dst)
@@ -539,5 +541,14 @@ mod tests {
         let r = chunk_ranges(10, 4);
         assert_eq!(r, vec![(0, 4), (4, 4), (8, 2)]);
         assert!(chunk_ranges(0, 4).is_empty());
+    }
+
+    #[test]
+    fn a_missing_source_leaves_the_old_copy() {
+        let old = std::env::temp_dir().join(format!("cwz-keep-{}", std::process::id()));
+        fs::write(&old, b"old").unwrap();
+        assert!(clone_file(&old.with_extension("missing"), &old).is_err());
+        assert_eq!(fs::read(&old).unwrap(), b"old");
+        fs::remove_file(&old).unwrap();
     }
 }

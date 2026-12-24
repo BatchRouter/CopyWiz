@@ -752,8 +752,12 @@ fn make_symlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
 fn make_hardlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
     let mut made = 0;
     for (first_dst, dst) in links {
-        let _ = fs::remove_file(dst);
-        match fs::hard_link(first_dst, dst) {
+        // Remove an existing file only once its replacement is known to be there.
+        let result = match fs::hard_link(first_dst, dst) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => fs::remove_file(dst).and_then(|()| fs::hard_link(first_dst, dst)),
+            r => r,
+        };
+        match result {
             Ok(()) => made += 1,
             Err(e) => {
                 sh.drop_count("hardlinks_not_recreated");
