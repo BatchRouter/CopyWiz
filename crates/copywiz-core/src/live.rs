@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex};
 
 /// Files from this size on report their bytes in steps of this size while they are copied.
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub(crate) const STEP: u64 = 16 << 20;
 
 /// A running copy. Give the same `Live` to [`Options::live`](crate::Options::live) and to whoever
@@ -112,6 +113,7 @@ impl<'a> Meter<'a> {
     }
 
     /// Whether anybody wants to follow or stop a file while it is copied.
+    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
     pub fn follows(&self, size: u64) -> bool {
         size > STEP && (self.live.is_some() || self.cancel.is_some())
     }

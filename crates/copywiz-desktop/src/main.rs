@@ -25,12 +25,15 @@ use wiz_ui::{settings::settings_card, switch};
 
 const GUIDE: &str = "https://batchrouter.github.io/DocWiz/copywiz/";
 const MARK: &[u8] = include_bytes!("../assets/copywiz-64.png");
+#[cfg(any(target_os = "linux", windows))]
 const USAGE: &str = "\
 Usage: copywiz-desktop [OPTION]
 
   --paste FOLDER        copy or move the files on the clipboard into FOLDER
   --take-over on|off    let the file managers of this computer paste with CopyWiz
   --help, --version";
+#[cfg(not(any(target_os = "linux", windows)))]
+const USAGE: &str = "Usage: copywiz-desktop [--help | --version]";
 
 fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
