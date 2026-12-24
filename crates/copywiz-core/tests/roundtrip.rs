@@ -243,12 +243,13 @@ fn a_folder_is_not_copied_over_itself_from_inside() {
     assert!(copy(&root.join("sub/sub"), &root, &Options::default()).unwrap().ok());
     assert_eq!(fs::read_to_string(root.join("x")).unwrap(), "new");
     // Through a folder that doesn't exist yet, the path leads back into the source.
-    for back in ["nope/../sub", "nope/../sub/new"] {
+    fs::create_dir(root.join("sub/empty")).unwrap();
+    for back in ["nope/../sub", "nope/../sub/new", "nope/../sub/empty"] {
         for pipeline in [false, true] {
             let opts = Options { pipeline, allow_clone: false, ..Options::default() };
             assert!(copy(&root.join("sub"), &root.join(back), &opts).is_err());
             assert_eq!(fs::read_to_string(root.join("sub/x")).unwrap(), "keep");
-            assert!(!root.join("sub/new").exists());
+            assert!(!root.join("sub/new").exists() && root.join("sub/empty").exists());
             let _ = fs::remove_dir(root.join("nope"));
         }
     }

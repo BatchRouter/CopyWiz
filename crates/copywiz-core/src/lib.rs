@@ -293,12 +293,18 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
                 fs::create_dir_all(parent)?;
             }
         }
-        if existed || create_dir(dst, &src_meta, opts).is_err() {
+        let made = !existed && create_dir(dst, &src_meta, opts).is_ok();
+        if !made {
             fs::create_dir_all(dst)?;
         }
         if !existed {
             // With `..` in it, the path can lead somewhere else now that its folders exist.
-            check_folders(src, dst).inspect_err(|_| drop(fs::remove_dir(dst)))?;
+            if let Err(e) = check_folders(src, dst) {
+                if made {
+                    let _ = fs::remove_dir(dst);
+                }
+                return Err(e);
+            }
         }
         if !streaming {
             scan_tree(src, dst, &mut scan, &mut |_| {}, None, order == Order::Disk, opts);
