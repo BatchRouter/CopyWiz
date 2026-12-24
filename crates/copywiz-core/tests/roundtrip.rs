@@ -153,3 +153,15 @@ fn single_file_into_directory() {
     cleanup(&src);
     cleanup(&dst);
 }
+
+#[test]
+fn cancelled_copy_is_not_ok() {
+    let (src, dst) = (tmp("cancel-src"), tmp("cancel-dst"));
+    make_tree(&src);
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let s = copy(&src, &dst, &Options { cancel: Some(cancel), ..Options::default() }).unwrap();
+    assert_eq!(s.files_copied, 0);
+    assert!(!s.ok());
+    cleanup(&src);
+    cleanup(&dst);
+}

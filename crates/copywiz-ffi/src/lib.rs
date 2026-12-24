@@ -78,7 +78,7 @@ pub unsafe extern "C" fn cwz_cancel_free(c: *mut CwzCancel) {
 }
 
 /// Copy `src` to `dst` (UTF-8 paths). Returns CWZ_OK, CWZ_PARTIAL (some files failed or
-/// did not verify) or an error code. `opts`, `cancel` and `out` may be null.
+/// did not verify, or the copy was cancelled) or an error code. `opts`, `cancel` and `out` may be null.
 ///
 /// # Safety
 /// `src`/`dst` must be valid NUL-terminated strings; non-null pointers must be valid.

@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 #define CWZ_OK        0  /* everything copied (and verified, if asked) */
-#define CWZ_PARTIAL   1  /* some files failed or did not verify; see summary json */
+#define CWZ_PARTIAL   1  /* some files failed or did not verify, or it was cancelled; see summary json */
 #define CWZ_ERR_ARGS  2
 #define CWZ_ERR_IO    3  /* source missing / destination not creatable */
 #define CWZ_ERR_PANIC 4

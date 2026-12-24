@@ -184,8 +184,9 @@ pub struct Summary {
 }
 
 impl Summary {
+    /// Every file was copied without an error. False as well when a cancelled run left files out.
     pub fn ok(&self) -> bool {
-        self.files_failed == 0 && self.verify_mismatches == 0 && self.errors_total == 0
+        self.files_copied == self.files_total && self.files_failed == 0 && self.verify_mismatches == 0 && self.errors_total == 0
     }
 }
 
