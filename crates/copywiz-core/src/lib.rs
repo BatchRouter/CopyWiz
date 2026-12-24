@@ -729,8 +729,9 @@ fn make_symlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
             }
             #[cfg(windows)]
             {
-                let resolved = src.parent().map_or(target.clone(), |p| p.join(&target));
-                if resolved.is_dir() {
+                // Ask the link itself: following it could contact a server named by the source tree.
+                use std::os::windows::fs::FileTypeExt;
+                if fs::symlink_metadata(src)?.file_type().is_symlink_dir() {
                     std::os::windows::fs::symlink_dir(&target, dst)
                 } else {
                     std::os::windows::fs::symlink_file(&target, dst)
