@@ -399,6 +399,8 @@ pub fn chunked_copy(
     chunk: u64,
     hash: bool,
 ) -> io::Result<(Option<Digest>, File)> {
+    // Keep the old copy if the source can't be read.
+    File::open(src)?;
     // Create and pre-size the destination so chunks can land anywhere, in any order.
     // This handle stays open so metadata can be applied at the end without a reopen.
     let out = create_dst(dst, meta, false)?;

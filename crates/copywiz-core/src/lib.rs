@@ -17,7 +17,7 @@ pub mod govern;
 use plan::{choose_strategy, fallback, FileFacts, PlanConfig, Strategy};
 use prim::Digest;
 use rayon::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -204,7 +204,7 @@ const COUNT_VERIFY_REOPEN: usize = 5;
 
 struct Shared<'a> {
     opts: &'a Options,
-    /// Copying a tree into a folder that was already there: look at each target before writing it.
+    /// Copying into a folder that was already there: look at each target before writing it.
     check_dst: bool,
     cfg: PlanConfig,
     same_volume: bool,
@@ -219,6 +219,8 @@ struct Shared<'a> {
     retried: AtomicU64,
     verified: AtomicU64,
     mismatches: AtomicU64,
+    /// Destinations of the files that failed: nothing may be linked to them.
+    not_copied: Mutex<HashSet<PathBuf>>,
     /// Per-strategy file counts (index = `Strategy as usize`), then verify-path counts.
     counts: [AtomicU64; 6],
     dropped: Mutex<BTreeMap<String, u64>>,
@@ -270,7 +272,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     let mut scan = Scan::default();
     let dirs_created: u64;
     // Nothing can be in the way inside a folder this run creates.
-    let existed = dst.exists();
+    let existed = dst.is_dir();
 
     // A spinning source is read in on-disk order unless the user picked an order (dev-12,
     // 18,573 files HDD->SSD, medians of 5: disk order 11.9-12.2 s, tight; walk order 13.2 s,
@@ -281,6 +283,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         o => o,
     };
     if is_dir {
+        check_folders(src, dst)?;
         if !existed {
             if let Some(parent) = dst.parent() {
                 fs::create_dir_all(parent)?;
@@ -289,17 +292,11 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         if existed || create_dir(dst, &src_meta, opts).is_err() {
             fs::create_dir_all(dst)?;
         }
-        if inside(dst, src)? {
-            if !existed {
-                let _ = fs::remove_dir(dst);
-            }
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "the destination is the source folder or lies inside it"));
-        }
         if !streaming {
             scan_tree(src, dst, &mut scan, &mut |_| {}, None, order == Order::Disk, opts);
         }
     } else {
-        let target = if dst.is_dir() {
+        let target = if existed {
             dst.join(src.file_name().ok_or_else(|| io::Error::other("source has no file name"))?)
         } else {
             dst.to_path_buf()
@@ -347,7 +344,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     let mut shared = Shared {
         closer,
         opts,
-        check_dst: is_dir && existed,
+        check_dst: existed,
         cfg: PlanConfig { allow_clone: opts.allow_clone, verify: opts.verify, chunk_threshold: opts.chunk_threshold },
         same_volume: same_volume(src, &volume_probe),
         src_medium,
@@ -361,6 +358,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         retried: AtomicU64::new(0),
         verified: AtomicU64::new(0),
         mismatches: AtomicU64::new(0),
+        not_copied: Mutex::default(),
         counts: Default::default(),
         dropped: Mutex::new(BTreeMap::new()),
         errors: Mutex::new((Vec::new(), 0)),
@@ -588,6 +586,7 @@ fn work(sh: &Shared, job: &FileJob) {
         }
         Err((op, e)) => {
             sh.failed.fetch_add(1, Relaxed);
+            sh.not_copied.lock().unwrap().insert(job.dst.clone());
             sh.error(&job.src, op, &e);
         }
     }
@@ -755,22 +754,23 @@ fn verify(sh: &Shared, job: &FileJob, digest: Option<Digest>) -> io::Result<()> 
 fn make_symlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
     let mut made = 0;
     for (src, dst) in links {
+        if sh.cancelled() {
+            sh.error(src, "symlink", &cancelled_error());
+            break;
+        }
         let result = fs::read_link(src).and_then(|target| {
-            if fs::symlink_metadata(dst).is_ok() {
-                let _ = fs::remove_file(dst).or_else(|_| fs::remove_dir(dst));
-            }
             #[cfg(unix)]
             {
-                std::os::unix::fs::symlink(&target, dst)
+                place_link(dst, |at| std::os::unix::fs::symlink(&target, at))
             }
             #[cfg(windows)]
             {
                 // Ask the link itself: following it could contact a server named by the source tree.
                 use std::os::windows::fs::FileTypeExt;
                 if fs::symlink_metadata(src)?.file_type().is_symlink_dir() {
-                    std::os::windows::fs::symlink_dir(&target, dst)
+                    place_link(dst, |at| std::os::windows::fs::symlink_dir(&target, at))
                 } else {
-                    std::os::windows::fs::symlink_file(&target, dst)
+                    place_link(dst, |at| std::os::windows::fs::symlink_file(&target, at))
                 }
             }
         });
@@ -787,11 +787,16 @@ fn make_symlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
 
 fn make_hardlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
     let mut made = 0;
+    let not_copied = sh.not_copied.lock().unwrap();
     for (first_dst, dst) in links {
-        // Remove an existing file only once its replacement is known to be there.
-        let result = match fs::hard_link(first_dst, dst) {
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => fs::remove_file(dst).and_then(|()| fs::hard_link(first_dst, dst)),
-            r => r,
+        if sh.cancelled() {
+            sh.error(dst, "hardlink", &cancelled_error());
+            break;
+        }
+        let result = if not_copied.contains(first_dst) {
+            Err(io::Error::other("the file it links to was not copied"))
+        } else {
+            place_link(dst, |at| fs::hard_link(first_dst, at))
         };
         match result {
             Ok(()) => made += 1,
@@ -802,6 +807,29 @@ fn make_hardlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
         }
     }
     made
+}
+
+/// Put a link at `dst`. What is there already goes only once its replacement exists.
+fn place_link(dst: &Path, make: impl Fn(&Path) -> io::Result<()>) -> io::Result<()> {
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    match make(dst) {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        done => return done,
+    }
+    let new = dst.with_file_name(format!(".copywiz-{}-{}", std::process::id(), COUNT.fetch_add(1, Relaxed)));
+    make(&new)?;
+    let placed = fs::rename(&new, dst).or_else(|_| {
+        // An empty folder has to go first.
+        fs::remove_file(dst).or_else(|_| fs::remove_dir(dst))?;
+        fs::rename(&new, dst)
+    });
+    // Still there after a failure, or when `dst` already was a link to the same file.
+    let _ = fs::remove_file(&new).or_else(|_| fs::remove_dir(&new));
+    placed
+}
+
+fn cancelled_error() -> io::Error {
+    io::Error::new(io::ErrorKind::Interrupted, "the copy was cancelled")
 }
 
 #[derive(Default)]
@@ -927,54 +955,100 @@ fn create_dir(path: &Path, src: &fs::Metadata, opts: &Options) -> io::Result<()>
     builder.create(path)
 }
 
-/// Remove `path` if it is a symbolic link or a junction; leave anything else alone.
-/// Returns whether something else is there.
-fn remove_link(path: &Path) -> io::Result<bool> {
+/// Whether `path` is a symbolic link or a junction.
+fn is_link(path: &Path, meta: &fs::Metadata) -> bool {
+    // A volume mounted as a folder looks like a junction to its root, but it belongs to the destination.
+    #[cfg(windows)]
+    if meta.is_symlink() && fs::read_link(path).is_ok_and(|t| t.to_str().is_some_and(|t| t.starts_with(r"\\?\Volume{") && t.ends_with(r"}\"))) {
+        return false;
+    }
+    #[cfg(not(windows))]
+    let _ = path;
+    meta.is_symlink()
+}
+
+/// Remove `path` if it is a link; leave anything else alone.
+fn remove_link(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
-        // A volume mounted as a folder looks like a junction to its root, but it belongs to the destination.
-        #[cfg(windows)]
-        Ok(m) if m.is_symlink() && fs::read_link(path).is_ok_and(|t| t.to_str().is_some_and(|t| t.starts_with(r"\\?\Volume{") && t.ends_with(r"}\"))) => Ok(true),
-        Ok(m) if m.is_symlink() => fs::remove_file(path).or_else(|_| fs::remove_dir(path)).map(|()| false),
-        Ok(_) => Ok(true),
-        Err(_) => Ok(false),
+        Ok(m) if is_link(path, &m) => fs::remove_file(path).or_else(|_| fs::remove_dir(path)),
+        _ => Ok(()),
     }
 }
 
 /// Make sure writing `job.dst` changes neither a file outside the destination nor the source.
 fn clear_target(job: &FileJob) -> io::Result<()> {
-    if remove_link(&job.dst)? && same_file(&job.src, &job.dst) {
-        return Err(same_file_error());
+    let Ok(meta) = fs::symlink_metadata(&job.dst) else { return Ok(()) };
+    if !is_link(&job.dst, &meta) {
+        let Some(target) = identity(&job.dst) else { return Ok(()) };
+        if identity(&job.src).is_some_and(|src| src.id == target.id) {
+            return Err(same_file_error());
+        }
+        // A file with more names may be another source file, or a file outside the destination.
+        if !meta.is_file() || target.names < 2 {
+            return Ok(());
+        }
     }
-    Ok(())
+    // Keep what is there if the source can't be read.
+    fs::File::open(&job.src)?;
+    remove_link(&job.dst)?;
+    match fs::remove_file(&job.dst) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
 }
 
 fn same_file_error() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, "source and destination are the same file")
 }
 
-/// Whether `path` is `folder` or lies somewhere inside it. Both must exist.
-fn inside(path: &Path, folder: &Path) -> io::Result<bool> {
-    // Some Windows drivers (RAM disks) can't resolve a path; make it absolute at least.
-    let real = |p: &Path| fs::canonicalize(p).or_else(|_| std::path::absolute(p));
-    let (path, folder) = (real(path)?, real(folder)?);
+/// Refuse a folder copy that would write into its own source.
+fn check_folders(src: &Path, dst: &Path) -> io::Result<()> {
+    let refuse = |why| Err(io::Error::new(io::ErrorKind::InvalidInput, why));
+    // The nearest folder that exists decides, so that a refused copy leaves no new folders behind.
+    let full = std::path::absolute(dst)?;
+    let nearest = full.ancestors().find(|p| p.exists()).unwrap_or(&full);
+    let (from, to) = (real(src)?, real(nearest)?);
     // Compare identities too: one folder can have several paths (bind mounts, mapped drives).
-    Ok(path.starts_with(&folder) || path.ancestors().any(|p| same_file(p, &folder)))
+    if to.starts_with(&from) || to.ancestors().any(|p| same_file(p, &from)) {
+        return refuse("the destination is the source folder or lies inside it");
+    }
+    // Copying `d/sub` onto `d` writes to `d/sub` if the source has a `sub` of its own.
+    if nearest == full {
+        for (from, to) in [(from, to), (std::path::absolute(src)?, full.clone())] {
+            if from.strip_prefix(&to).is_ok_and(|rest| fs::symlink_metadata(src.join(rest)).is_ok()) {
+                return refuse("the source folder lies inside the destination and would be overwritten");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `path` without links. Some Windows drivers (RAM disks) can't resolve one; make it absolute at least.
+fn real(path: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(path).or_else(|_| std::path::absolute(path))
 }
 
 /// Whether two paths lead to the same file or folder (the same path, a link or a hard link).
 fn same_file(a: &Path, b: &Path) -> bool {
-    matches!((identity(a), identity(b)), (Some(a), Some(b)) if a == b)
+    matches!((identity(a), identity(b)), (Some(a), Some(b)) if a.id == b.id)
+}
+
+struct Identity {
+    /// Volume and file number.
+    id: (u64, u64),
+    /// How many names (hard links) the file has.
+    names: u64,
 }
 
 #[cfg(unix)]
-fn identity(path: &Path) -> Option<(u64, u64)> {
+fn identity(path: &Path) -> Option<Identity> {
     use std::os::unix::fs::MetadataExt;
-    fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
+    fs::metadata(path).ok().map(|m| Identity { id: (m.dev(), m.ino()), names: m.nlink() })
 }
 
-/// Volume and file number, read through a handle that asks for no access to the data.
+/// Read through a handle that asks for no access to the data.
 #[cfg(windows)]
-fn identity(path: &Path) -> Option<(u64, u64)> {
+fn identity(path: &Path) -> Option<Identity> {
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
@@ -988,7 +1062,7 @@ fn identity(path: &Path) -> Option<(u64, u64)> {
     }
     let number = u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow);
     // Some network filesystems have no file numbers and report 0 for every file.
-    (number != 0).then_some((u64::from(info.dwVolumeSerialNumber), number))
+    (number != 0).then_some(Identity { id: (u64::from(info.dwVolumeSerialNumber), number), names: u64::from(info.nNumberOfLinks) })
 }
 
 #[cfg(unix)]
