@@ -63,7 +63,7 @@ fn run(args: Vec<OsString>) -> Result<ExitCode, String> {
         Some("media") => {
             for p in it {
                 let p = PathBuf::from(p);
-                println!("{:?}\t{}", medium::detect(&p), p.display());
+                println!("{:?}\t{}", medium::detect(&p), printable(&p.display().to_string()));
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -71,6 +71,13 @@ fn run(args: Vec<OsString>) -> Result<ExitCode, String> {
         Some("desktop") => desktop(it),
         _ => Err(format!("unknown command {cmd:?}")),
     }
+}
+
+/// File names can contain control characters; escape them so they can't drive the terminal.
+fn printable(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| if c.is_control() { c.escape_default().collect() } else { vec![c] })
+        .collect()
 }
 
 fn desktop(args: impl Iterator<Item = OsString>) -> Result<ExitCode, String> {
@@ -177,11 +184,19 @@ fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> 
             println!("NOT preserved: {k} x{v}");
         }
         for e in s.errors.iter().take(20) {
-            eprintln!("error [{}] {}: {}", e.op, e.path, e.message);
+            eprintln!("error [{}] {}: {}", e.op, printable(&e.path), printable(&e.message));
         }
         if s.errors_total > 20 {
             eprintln!("... {} more errors (use --json)", s.errors_total - 20);
         }
     }
     Ok(if s.ok() { ExitCode::SUCCESS } else { ExitCode::from(1) })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn control_characters_are_escaped() {
+        assert_eq!(super::printable("a\u{1b}[2J\n\u{9b}é"), "a\\u{1b}[2J\\n\\u{9b}é");
+    }
 }
