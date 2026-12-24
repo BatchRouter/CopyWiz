@@ -265,7 +265,11 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     if src_meta.is_symlink() {
         // A link given as the source stands for the file it points to: use that file's size,
         // times and permissions (a link's own permissions let everybody write).
-        src_meta = fs::metadata(src).ok().filter(fs::Metadata::is_file).unwrap_or(src_meta);
+        let target = fs::metadata(src).ok();
+        if target.as_ref().is_some_and(fs::Metadata::is_dir) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "the source is a link to a folder: name the folder itself"));
+        }
+        src_meta = target.filter(fs::Metadata::is_file).unwrap_or(src_meta);
     }
     let is_dir = src_meta.is_dir();
     let streaming = is_dir && opts.pipeline;
@@ -291,6 +295,10 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         }
         if existed || create_dir(dst, &src_meta, opts).is_err() {
             fs::create_dir_all(dst)?;
+        }
+        if !existed {
+            // With `..` in it, the path can lead somewhere else now that its folders exist.
+            check_folders(src, dst).inspect_err(|_| drop(fs::remove_dir(dst)))?;
         }
         if !streaming {
             scan_tree(src, dst, &mut scan, &mut |_| {}, None, order == Order::Disk, opts);
@@ -402,7 +410,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
                     Ok(()) => {
                         created.fetch_add(1, Relaxed);
                     }
-                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists && d.is_dir() => {}
                     Err(e) => shared.error(d, "mkdir", &e),
                 });
             }
@@ -502,7 +510,8 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     // Directory timestamps last, after every child exists (creating children changes a
     // directory's mtime; setting a child's times does not). Order between folders doesn't matter.
     pool.install(|| {
-        scan.dirs.par_iter().for_each(|(d, m)| {
+        // A file in the way of a folder stays as it is.
+        scan.dirs.par_iter().filter(|(d, _)| d.is_dir()).for_each(|(d, m)| {
             if let Err(e) = meta::apply(d, m, opts.preserve_times, opts.preserve_permissions) {
                 shared.drop_count("dir_metadata_not_applied");
                 shared.error(d, "dir-metadata", &e);
@@ -900,7 +909,7 @@ fn scan_tree(
             if let Some(n) = mkdir.as_deref_mut() {
                 match create_dir(&target, &meta, opts) {
                     Ok(()) => *n += 1,
-                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists && target.is_dir() => {}
                     Err(e) => scan.errors.push((target.clone(), e)),
                 }
             }
@@ -1013,11 +1022,12 @@ fn check_folders(src: &Path, dst: &Path) -> io::Result<()> {
         return refuse("the destination is the source folder or lies inside it");
     }
     // Copying `d/sub` onto `d` writes to `d/sub` if the source has a `sub` of its own.
-    if nearest == full {
-        for (from, to) in [(from, to), (std::path::absolute(src)?, full.clone())] {
-            if from.strip_prefix(&to).is_ok_and(|rest| fs::symlink_metadata(src.join(rest)).is_ok()) {
-                return refuse("the source folder lies inside the destination and would be overwritten");
-            }
+    for (from, to) in [(from, to), (std::path::absolute(src)?, full.clone())] {
+        let Some(parent) = from.ancestors().skip(1).find(|p| same_file(p, &to)) else { continue };
+        let rest = from.strip_prefix(parent).expect("an ancestor is a prefix");
+        // `d/../s` starts with `d` but lies beside it.
+        if nearest == full && !rest.starts_with("..") && fs::symlink_metadata(src.join(rest)).is_ok() {
+            return refuse("the source folder lies inside the destination and would be overwritten");
         }
     }
     Ok(())

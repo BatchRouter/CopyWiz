@@ -242,6 +242,20 @@ fn a_folder_is_not_copied_over_itself_from_inside() {
     // Nothing is in the way of this one.
     assert!(copy(&root.join("sub/sub"), &root, &Options::default()).unwrap().ok());
     assert_eq!(fs::read_to_string(root.join("x")).unwrap(), "new");
+    // Through a folder that doesn't exist yet, the path leads back into the source.
+    for back in ["nope/../sub", "nope/../sub/new"] {
+        for pipeline in [false, true] {
+            let opts = Options { pipeline, allow_clone: false, ..Options::default() };
+            assert!(copy(&root.join("sub"), &root.join(back), &opts).is_err());
+            assert_eq!(fs::read_to_string(root.join("sub/x")).unwrap(), "keep");
+            assert!(!root.join("sub/new").exists());
+            let _ = fs::remove_dir(root.join("nope"));
+        }
+    }
+    // Beside the destination, not inside it.
+    fs::create_dir(root.join("beside")).unwrap();
+    assert!(copy(&root.join("beside/../sub"), &root.join("beside"), &Options::default()).unwrap().ok());
+    assert_eq!(fs::read_to_string(root.join("beside/sub/x")).unwrap(), "new");
     // A refused copy leaves nothing behind in the source.
     assert!(copy(&root.join("sub"), &root.join("sub/a/b/c"), &Options::default()).is_err());
     assert!(!root.join("sub/a").exists());
@@ -334,6 +348,28 @@ mod unix {
             }
             assert_eq!(fs::read_to_string(root.join("old")).unwrap(), "old");
             assert_eq!(fs::read_to_string(root.join("dst/f")).unwrap(), "old");
+            fs::remove_dir_all(&root).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_file_in_the_way_of_a_folder_is_left_alone() {
+        for pipeline in [false, true] {
+            let root = tmp(&format!("in-the-way-{pipeline}"));
+            let (src, dst) = (root.join("src"), root.join("dst"));
+            fs::create_dir_all(src.join("x")).unwrap();
+            fs::create_dir_all(&dst).unwrap();
+            fs::write(src.join("k"), "secret").unwrap();
+            set_mode(&src.join("k"), 0o600);
+            fs::hard_link(src.join("k"), dst.join("x")).unwrap();
+            assert!(!copy(&src, &dst, &Options { pipeline, ..Options::default() }).unwrap().ok());
+            assert_eq!(mode(&src.join("k")), 0o600);
+            assert_eq!(fs::read_to_string(dst.join("x")).unwrap(), "secret");
+
+            // A link to a folder can't be copied as a file.
+            symlink("src", root.join("l")).unwrap();
+            assert!(copy(&root.join("l"), &dst.join("k"), &Options::default()).is_err());
+            assert_eq!(fs::read_to_string(dst.join("k")).unwrap(), "secret");
             fs::remove_dir_all(&root).unwrap();
         }
     }
