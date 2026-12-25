@@ -620,11 +620,13 @@ fn a_file_that_grows_during_a_followed_copy_is_copied_whole() {
                 std::hint::spin_loop();
             }
             live.pause();
-            fs::File::options().append(true).open(&src).unwrap().write_all(b"more").unwrap();
+            let grown = fs::File::options().append(true).open(&src).and_then(|mut file| file.write_all(b"more"));
             // A very fast disk can finish first.
             let halfway = live.bytes().0 < 70_000_000;
             live.resume();
             assert!(copy.join().unwrap().ok());
+            // Windows lets nobody write to a file while it copies it (ERROR_SHARING_VIOLATION).
+            assert!(grown.is_ok() || cfg!(windows) && grown.as_ref().unwrap_err().raw_os_error() == Some(32), "{grown:?}");
             assert!(!halfway || fs::read(&src).unwrap() == fs::read(&dst).unwrap(), "the end is missing");
         });
     }
