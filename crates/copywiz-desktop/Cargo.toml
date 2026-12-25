@@ -27,7 +27,7 @@ x11rb = "0.13"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry"] }
 
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "16d4736a21de28fa5fcdcd407c553d21a56200a1" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "ed6b9a2b35cc85ae2f1987385edc5dfb6082bdf1" }
 
 [build-dependencies]
 winresource = { version = "0.1.34", default-features = false }
