@@ -554,17 +554,21 @@ fn a_big_file_reports_its_bytes_while_it_is_copied() {
         let opts = Options { force_strategy: Some(strategy), verify, allow_clone: false, live: Some(live.clone()), ..Options::default() };
         std::thread::scope(|scope| {
             let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
-            while live.files().1 == 0 {
+            // The file is counted a moment before its bytes.
+            while live.files().1 == 0 || live.bytes().1 == 0 {
+                assert!(!copy.is_finished(), "{strategy:?} {verify}");
                 std::thread::yield_now();
             }
-            assert_eq!((live.bytes(), live.files()), ((0, data.len() as u64), (0, 1)));
+            let before = (live.bytes(), live.files());
             let mut parts = std::collections::BTreeSet::new();
+            // A check that fails while the copy waits would wait for it forever.
             live.resume();
             while !copy.is_finished() {
                 parts.insert(live.bytes().0);
                 std::thread::yield_now();
             }
             assert!(copy.join().unwrap().ok(), "{strategy:?} {verify}");
+            assert_eq!(before, ((0, data.len() as u64), (0, 1)));
             // The system copy of macOS moves a file in one go.
             let steps = parts.iter().any(|&bytes| 0 < bytes && bytes < data.len() as u64);
             assert!(steps || cfg!(target_os = "macos"), "{strategy:?} {verify}: {parts:?}");
@@ -587,7 +591,7 @@ fn a_big_file_can_be_stopped_halfway() {
         let opts = Options { force_strategy: Some(strategy), allow_clone: false, live: Some(live.clone()), ..Options::default() };
         std::thread::scope(|scope| {
             let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
-            while live.bytes().0 == 0 {
+            while live.bytes().0 == 0 && !copy.is_finished() {
                 std::thread::yield_now();
             }
             live.stop();
