@@ -67,6 +67,9 @@ try {
             throw "Packaged font notice $($notice.Name) differs from its source."
         }
     }
+    $needsRuntime = Get-ChildItem -LiteralPath $portable -Recurse -File |
+        Where-Object Extension -In '.exe', '.dll' | Select-String -SimpleMatch 'vcruntime140', 'msvcp140' -List
+    if ($needsRuntime) { throw "A fresh Windows cannot start these, the Visual C++ runtime is missing: $($needsRuntime.Filename)" }
     Assert-CopyWiz $portable
 
     # Serve this job's archive from a temporary fixture to exercise the published script.
