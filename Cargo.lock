@@ -647,6 +647,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "winresource",
  "wiz-ui",
+ "x11rb",
 ]
 
 [[package]]

@@ -41,7 +41,9 @@ pub fn run(folder: &Path, icon: egui::IconData) -> Result<(), String> {
     };
     let progress = paste.card.follow();
     let worker = std::thread::spawn(move || {
-        let result = file_ops::perform_with(owner(), Operation::Paste { destination }, &progress);
+        let result = check_clipboard().and_then(|()| {
+            file_ops::perform_with(owner(), Operation::Paste { destination }, &progress)
+        });
         let _ = sender.send(result.clone());
         result
     });
@@ -87,6 +89,43 @@ pub fn run(folder: &Path, icon: egui::IconData) -> Result<(), String> {
 /// What FileWiz asks for to find the clipboard. Windows does not need a window.
 fn owner() -> isize {
     isize::from(cfg!(target_os = "linux") && std::env::var_os("DISPLAY").is_some())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn check_clipboard() -> Result<(), String> {
+    Ok(())
+}
+
+/// FileWiz reads the clipboard of X11. GNOME and Cinnamon keep that up to date. Under Wayland,
+/// other desktops only do so while a window of X11 is in front, and before that it can hold files
+/// that were cut long ago.
+#[cfg(target_os = "linux")]
+fn check_clipboard() -> Result<(), String> {
+    let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let shared = (desktops.split(':')).any(|name| name == "GNOME" || name == "X-Cinnamon");
+    if !wayland() || shared || x11_in_front().unwrap_or(false) {
+        return Ok(());
+    }
+    Err("This desktop does not show CopyWiz the clipboard in a Wayland session. Nothing was pasted. Paste with the file manager itself, or log in to an X11 session.".into())
+}
+
+#[cfg(target_os = "linux")]
+pub fn wayland() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty())
+}
+
+/// Whether the window in front belongs to X11.
+#[cfg(target_os = "linux")]
+fn x11_in_front() -> Option<bool> {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+    let (connection, screen) = x11rb::connect(None).ok()?;
+    let root = connection.setup().roots[screen].root;
+    let name = connection.intern_atom(false, b"_NET_ACTIVE_WINDOW").ok()?;
+    let name = name.reply().ok()?.atom;
+    let window = connection.get_property(false, root, name, AtomEnum::WINDOW, 0, 1);
+    let window = window.ok()?.reply().ok()?.value32()?.next()?;
+    Some(window != x11rb::NONE)
 }
 
 impl eframe::App for Paste {

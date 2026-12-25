@@ -87,11 +87,13 @@ Turn on **Paste with CopyWiz** in the window, or run `copywiz-desktop --take-ove
 | Nemo with the package python-nemo | CopyWiz | Paste with CopyWiz |
 | Nemo | Nemo | Paste with CopyWiz |
 | Nautilus | Nautilus | Scripts, Paste with CopyWiz |
-| Dolphin | Dolphin | Paste with CopyWiz |
+| Dolphin in an X11 session | Dolphin | Paste with CopyWiz |
 | Explorer | Windows | Paste with CopyWiz (Windows 11: under "Show more options") |
 | Finder | macOS | Not yet |
 
 A window with the progress opens when the copy takes longer than a moment. On Linux, a file whose name is taken gets a new name next to the old one. Windows asks what to do.
+
+In a Wayland session, CopyWiz can read the clipboard on GNOME and Cinnamon. KDE Plasma and most others only show it to X11 programs whose window is in front. So Dolphin gets no menu line there, Ctrl+V stays with Nemo, and a menu line that is there from before says that nothing was pasted. Log in to an X11 session to use them.
 
 ### Terminal
 

@@ -21,6 +21,13 @@ def steps_to(place, focus):
     return steps
 
 
+def shares(window):
+    """Whether CopyWiz sees the clipboard. Under Wayland, only some desktops show it to all of X11."""
+    desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
+    wayland = "Wayland" in window.get_display().__gtype__.name
+    return not wayland or "GNOME" in desktops or "X-Cinnamon" in desktops
+
+
 def takes(data):
     """Whether CopyWiz can paste this: only files of this computer, and not too many."""
     # "copy" or "cut", then one address on each line.
@@ -53,7 +60,7 @@ class CopyWizPaste(GObject.GObject, Nemo.LocationWidgetProvider):
         if focus is None or isinstance(focus, (Gtk.Editable, Gtk.TextView)):
             return False
         shown = [place for place in self.places[window] if place.get_mapped()]
-        if not shown or not os.access(COPYWIZ, os.X_OK):
+        if not shown or not shares(window) or not os.access(COPYWIZ, os.X_OK):
             return False
         here = min(shown, key=lambda place: steps_to(place, focus))
         uri = self.places[window][here]

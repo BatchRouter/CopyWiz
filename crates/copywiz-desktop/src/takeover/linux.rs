@@ -157,7 +157,7 @@ fn set_in(
         done.map_err(|error| format!("Could not change {}: {error}.", part.path.display()))?;
     }
     if on && !any {
-        return Err("CopyWiz knows Nemo, Nautilus and Dolphin. None of them is installed.".into());
+        return Err("CopyWiz knows Nemo, Nautilus and Dolphin, but Dolphin only outside a Wayland session. There is none to add it to.".into());
     }
     Ok(())
 }
@@ -167,7 +167,15 @@ pub fn set(on: bool) -> Result<(), String> {
     let program = program
         .to_str()
         .ok_or("The path of CopyWiz is not plain text.")?;
-    set_in(&data()?, program, on, installed)
+    let wayland = crate::paste::wayland();
+    set_in(&data()?, program, on, |manager| {
+        usable(manager, wayland) && installed(manager)
+    })
+}
+
+/// In a Wayland session, the desktop of Dolphin hides the clipboard from CopyWiz.
+fn usable(manager: &str, wayland: bool) -> bool {
+    manager != "dolphin" || !wayland
 }
 
 pub fn is_on() -> bool {
@@ -186,7 +194,7 @@ fn nemo_runs_python() -> bool {
 /// What it changes on this computer.
 pub fn about() -> &'static str {
     if !installed("nemo") {
-        "The right-click menu of your file manager gets \"Paste with CopyWiz\". Ctrl+V and dragging files stay with the file manager."
+        "The right-click menu of your file manager gets \"Paste with CopyWiz\". Ctrl+V and dragging files stay with the file manager. In a Wayland session, Dolphin cannot use this."
     } else if nemo_runs_python() {
         "In Nemo, Ctrl+V uses CopyWiz, and the right-click menu gets \"Paste with CopyWiz\". Close all windows of Nemo once to start using it. Dragging files stays with Nemo."
     } else {
@@ -224,6 +232,19 @@ mod tests {
         set_in(data, "x", false, |_| true).unwrap();
         assert_eq!(fs::read_to_string(&script).unwrap(), "mine");
         assert!(set_in(data, "x", true, |_| false).is_err());
+    }
+
+    #[test]
+    fn dolphin_is_left_out_in_a_wayland_session() {
+        let area = tempfile::tempdir().unwrap();
+        let menu = area.path().join("kio/servicemenus/copywiz-paste.desktop");
+        let on = |wayland| {
+            set_in(area.path(), "x", true, |name| {
+                name == "dolphin" && usable(name, wayland)
+            })
+        };
+        assert!(on(true).is_err() && !menu.exists());
+        assert!(on(false).is_ok() && menu.exists());
     }
 
     #[test]
