@@ -41,6 +41,7 @@ Native packages and portable archives also include the C library and header. The
 
 | System | Native packages | Portable archive |
 | --- | --- | --- |
+| Every system, with [ExeWiz](https://batchrouter.github.io/ExeWiz/) | [CopyWiz-Setup.ewz](https://github.com/BatchRouter/CopyWiz/releases/latest/download/CopyWiz-Setup.ewz) |  |
 | Windows x64 | [Setup](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64-setup.exe) | [ZIP](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64.zip) |
 | Windows arm64 | [Setup](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64-setup.exe) | [ZIP](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64.zip) |
 | macOS Universal (Apple Silicon and Intel) | [DMG](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.dmg) · [PKG](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.pkg) | [TAR.GZ](https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz) |
@@ -54,8 +55,8 @@ Native packages and portable archives also include the C library and header. The
 - On macOS, open the disk image and launch `CopyWiz.pkg`, or download the PKG directly. The package installs in `/usr/local` and may request an administrator password. The installer package is unsigned and the binaries are ad-hoc signed.
 - On Debian or Ubuntu, install the downloaded package with `sudo apt install ./copywiz-linux-x64.deb`. On Fedora, run `sudo dnf install ./copywiz-linux-x64.rpm`. Substitute the arm64 file name on an arm64 system.
 - To use the Linux AppImage, make it executable with `chmod +x` and open it. It needs no installation or administrator rights. Run `./copywiz-linux-x64.AppImage cwz` for the terminal command. If your system has no FUSE, add `--appimage-extract-and-run` as the first argument. AppImage tools such as [AppManager](https://github.com/kem-a/AppManager) and [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) can update it to the latest release.
-- To pin Windows to v0.5.4, use `& ([scriptblock]::Create((irm https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.4/install.ps1))) -Version v0.5.4`. Use `-InstallDir PATH` and `-NoPathUpdate` for a custom location. The `irm | iex` form accepts `COPYWIZ_INSTALL_DIR` and `COPYWIZ_NO_PATH_UPDATE=1`.
-- To pin macOS or Linux to v0.5.4, download the [versioned shell installer](https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.4/install.sh) and run `sh install.sh --version v0.5.4`.
+- To pin Windows to v0.5.5, use `& ([scriptblock]::Create((irm https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.5/install.ps1))) -Version v0.5.5`. Use `-InstallDir PATH` and `-NoPathUpdate` for a custom location. The `irm | iex` form accepts `COPYWIZ_INSTALL_DIR` and `COPYWIZ_NO_PATH_UPDATE=1`.
+- To pin macOS or Linux to v0.5.5, download the [versioned shell installer](https://github.com/BatchRouter/CopyWiz/releases/download/v0.5.5/install.sh) and run `sh install.sh --version v0.5.5`.
 
 </details>
 
@@ -190,7 +191,7 @@ Read the four development reports and their cited papers in the [CopyWiz researc
 
 <a id="build"></a>
 
-Install stable Rust with Cargo and your platform's native linker. On Windows this is the MSVC C++ build toolchain. On macOS run `xcode-select --install` if Command Line Tools are missing. On Debian or Ubuntu install `build-essential`. CopyWiz declares Rust 1.80 and uses current stable in CI. [Rust installation](https://rustup.rs)
+Install stable Rust with Cargo and your platform's native linker. On Windows this is the MSVC C++ build toolchain. On macOS run `xcode-select --install` if Command Line Tools are missing. On Debian or Ubuntu install `build-essential`. CopyWiz declares Rust 1.80 and BuildWiz pins the version for the releases. [Rust installation](https://rustup.rs)
 
 ```sh
 git clone https://github.com/BatchRouter/CopyWiz.git
