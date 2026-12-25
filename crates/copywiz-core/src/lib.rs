@@ -353,6 +353,8 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
             fs::create_dir_all(parent)?;
         }
+        // In a folder a link is replaced. One that was named itself stays, and its file is replaced.
+        let target = if existed { target } else { behind_links(target) };
         let job = FileJob { src: src.to_path_buf(), dst: target, size: src_meta.len(), meta: src_meta.clone(), key: 0 };
         opts.found(&job);
         scan.files.push(job);
@@ -545,16 +547,16 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         let _ = t.join();
     }
 
+    if !shared.fresh {
+        shared.mine.lock().unwrap().extend(made_dirs.iter().filter_map(|d| name_id(d)));
+    }
+    let hardlinks_created = pool.install(|| make_hardlinks(&shared, &scan.hardlinks));
+    let symlinks_created = make_symlinks(&shared, &scan.symlinks);
     for (dir, rights) in std::mem::take(&mut *shared.unlocked.lock().unwrap()) {
         if let Err(e) = fs::set_permissions(&dir, rights) {
             shared.error(&dir, "dir-metadata", &e);
         }
     }
-    if !shared.fresh {
-        shared.mine.lock().unwrap().extend(made_dirs.iter().filter_map(|d| name_id(d)));
-    }
-    let hardlinks_created = make_hardlinks(&shared, &scan.hardlinks);
-    let symlinks_created = make_symlinks(&shared, &scan.symlinks);
 
     // Directory timestamps last, after every child exists (creating children changes a
     // directory's mtime; setting a child's times does not). Order between folders doesn't matter.
@@ -681,7 +683,7 @@ enum Way {
     New,
     /// Under a temporary name, moved over the target when it is complete.
     Beside,
-    /// Straight to what the target names: a link, a device.
+    /// Straight to what the target names, such as a device. It is not ours to remove.
     Through,
 }
 
@@ -841,7 +843,7 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
     let old = if sh.fresh { None } else { fs::symlink_metadata(&job.dst).ok() };
     let way = match &old {
         _ if sh.fresh => Way::New,
-        // A link, a device or a folder is written to as it is.
+        // A device is written to as it is. With a folder or a loop of links that fails.
         Some(m) if !m.is_file() => Way::Through,
         _ => Way::Beside,
     };
@@ -856,6 +858,9 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
     if meta::has_setid(&job.meta) {
         // The clone and OS copies would briefly give the new file these bits under our own user.
         strategy = Strategy::Buffered;
+    } else if way == Way::Through && strategy == Strategy::Clone {
+        // A clone is always a new file.
+        strategy = Strategy::OsCopy;
     }
     let mut times_done = false;
     let mut inline_pair: Option<(blake3::Hash, blake3::Hash)> = None;
@@ -868,7 +873,6 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
             claim(sh, job, &out, old.is_some()).map_err(|e| ("copy", e))?;
         }
         let attempt = match strategy {
-            Strategy::Clone if way == Way::Through => prim::clone_file(&job.src, &out).map(|()| (None, None)),
             Strategy::Clone => reflink_copy::reflink(&job.src, &out).map(|()| (None, None)),
             Strategy::OsCopy => {
                 // Unbuffered only between local disks: over SMB it is reported to hurt.
@@ -901,12 +905,12 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
         match attempt {
             Ok((digest, handle)) => break (out, digest, handle),
             Err(e) => {
-                let started = meter.undo();
+                meter.undo();
                 if way != Way::Through && e.kind() == io::ErrorKind::AlreadyExists {
                     return Err(("copy", taken_error()));
                 }
-                // Remove only what this run made. Through a link, only a file that got data is half finished.
-                if claimed || way == Way::Beside || (sh.cancelled() && started) {
+                // Remove only what this run made.
+                if claimed || way == Way::Beside {
                     discard(&out);
                 }
                 if sh.cancelled() {
@@ -1042,21 +1046,30 @@ fn make_symlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
     made
 }
 
-fn make_hardlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
+fn make_hardlinks(sh: &Shared, links: &[(PathBuf, FileJob)]) -> u64 {
     let mut made = 0;
-    let not_copied = sh.not_copied.lock().unwrap();
-    for (first_dst, dst) in links {
+    for (first_dst, job) in links {
+        let dst = &job.dst;
         if sh.cancelled() {
             sh.error(dst, "hardlink", &cancelled_error());
             break;
         }
-        let result = if not_copied.contains(first_dst) {
+        let failed = sh.not_copied.lock().unwrap().contains(first_dst);
+        let result = if failed {
             Err(io::Error::other("the file it links to was not copied"))
         } else {
             place_link(sh, dst, |at| fs::hard_link(first_dst, at))
         };
         match result {
             Ok(()) => made += 1,
+            // The data matters more than the link: give this name a copy of its own.
+            Err(e) if no_hard_links(&e) => {
+                sh.drop_count("hardlinks_not_recreated");
+                sh.files_total.fetch_add(1, Relaxed);
+                sh.bytes_total.fetch_add(job.size, Relaxed);
+                sh.opts.found(job);
+                work(sh, job);
+            }
             Err(e) => {
                 sh.drop_count("hardlinks_not_recreated");
                 sh.error(dst, "hardlink", &e);
@@ -1064,6 +1077,21 @@ fn make_hardlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
         }
     }
     made
+}
+
+/// Whether a drive refused a hard link because it has none, or no more for this file.
+fn no_hard_links(e: &io::Error) -> bool {
+    let codes: &[i32] = if cfg!(windows) {
+        // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_TOO_MANY_LINKS
+        &[1, 50, 1142]
+    } else if cfg!(any(target_os = "linux", target_os = "android")) {
+        // EPERM, EMLINK, ENOSYS, EOPNOTSUPP
+        &[1, 31, 38, 95]
+    } else {
+        // The same on macOS and the BSDs, where ENOTSUP can be a number of its own.
+        &[1, 31, 45, 78, 102]
+    };
+    e.raw_os_error().is_some_and(|code| codes.contains(&code))
 }
 
 /// Put a link at `dst`. What is there already goes only once its replacement exists, and what this
@@ -1106,8 +1134,8 @@ struct Scan {
     files: Vec<FileJob>,
     /// (source link, destination path)
     symlinks: Vec<(PathBuf, PathBuf)>,
-    /// (destination of the first copy, destination of the extra link)
-    hardlinks: Vec<(PathBuf, PathBuf)>,
+    /// (destination of the first copy, the file that gets a link to it)
+    hardlinks: Vec<(PathBuf, FileJob)>,
     errors: Vec<(PathBuf, io::Error)>,
     dropped: BTreeMap<String, u64>,
 }
@@ -1188,7 +1216,8 @@ fn scan_tree(
                 if meta.nlink() > 1 {
                     let key = (meta.dev(), meta.ino());
                     if let Some(first) = seen_inodes.get(&key) {
-                        scan.hardlinks.push((first.clone(), target));
+                        let job = FileJob { src: entry.path().to_path_buf(), dst: target, size: meta.len(), meta, key: 0 };
+                        scan.hardlinks.push((first.clone(), job));
                         continue;
                     }
                     seen_inodes.insert(key, target.clone());
@@ -1249,11 +1278,29 @@ fn remove_link(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Where a copy to `dst` ends up when that is a link to a file, also when nothing is there yet.
+fn behind_links(dst: PathBuf) -> PathBuf {
+    if fs::metadata(&dst).is_ok_and(|m| !m.is_file()) {
+        return dst;
+    }
+    let mut end = dst.clone();
+    // Linux follows this many. More is a loop, and writing to it reports that.
+    for _ in 0..40 {
+        let Ok(to) = fs::read_link(&end) else { return end };
+        end = end.parent().unwrap_or(Path::new("")).join(to);
+    }
+    dst
+}
+
 /// Make sure writing `job.dst` changes neither a file outside the destination nor the source.
 /// A file with more names needs nothing: it is replaced, and the other names keep the old one.
 fn clear_target(job: &FileJob) -> io::Result<()> {
     let Ok(meta) = fs::symlink_metadata(&job.dst) else { return Ok(()) };
     if !is_link(&job.dst, &meta) {
+        // Opening a pipe can wait forever, and a device would get the data.
+        if !meta.is_file() && !meta.is_dir() {
+            return Err(io::Error::other("a device, a pipe or a socket has this name"));
+        }
         return if same_file(&job.src, &job.dst) { Err(same_file_error()) } else { Ok(()) };
     }
     // Keep what is there if the source can't be read.

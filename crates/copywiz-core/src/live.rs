@@ -131,9 +131,9 @@ impl<'a> Meter<'a> {
         Ok(())
     }
 
-    /// An attempt failed: its bytes do not count. Returns whether there were any.
-    pub fn undo(&self) -> bool {
-        self.count(0) > 0
+    /// An attempt failed: its bytes do not count.
+    pub fn undo(&self) {
+        self.count(0);
     }
 
     /// The file is finished, with its size as the source reported it.
@@ -144,12 +144,11 @@ impl<'a> Meter<'a> {
         }
     }
 
-    fn count(&self, size: u64) -> u64 {
+    fn count(&self, size: u64) {
         let counted = self.counted.swap(size, Relaxed);
         if let Some(live) = self.live {
             live.bytes.fetch_add(size.wrapping_sub(counted), Relaxed);
         }
-        counted
     }
 }
 
