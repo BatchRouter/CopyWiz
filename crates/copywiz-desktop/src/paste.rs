@@ -40,12 +40,10 @@ pub fn run(folder: &Path, icon: egui::IconData) -> Result<(), String> {
         running: true,
     };
     let progress = paste.card.follow();
-    std::thread::spawn(move || {
-        let _ = sender.send(file_ops::perform_with(
-            owner(),
-            Operation::Paste { destination },
-            &progress,
-        ));
+    let worker = std::thread::spawn(move || {
+        let result = file_ops::perform_with(owner(), Operation::Paste { destination }, &progress);
+        let _ = sender.send(result.clone());
+        result
     });
     while paste.running && !paste.card.follow_up() {
         match paste.result.recv_timeout(Duration::from_millis(50)) {
@@ -62,15 +60,28 @@ pub fn run(folder: &Path, icon: egui::IconData) -> Result<(), String> {
         centered: true,
         ..Default::default()
     };
-    eframe::run_native(
+    let window = eframe::run_native(
         "CopyWiz",
         options,
         Box::new(|cc| {
             wiz_ui::configure_product(&cc.egui_ctx, Product::CopyWiz);
             Ok(Box::new(paste))
         }),
-    )
-    .map_err(|error| error.to_string())
+    );
+    if window.is_ok() {
+        return Ok(());
+    }
+    // There is no window, for example without OpenGL. The end of this program would also end the
+    // copy, so let it finish.
+    let result = worker.join().unwrap_or_else(|_| Err(LOST.into()));
+    if let Err(why) = &result {
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("CopyWiz")
+            .set_description(why)
+            .show();
+    }
+    result.map(drop)
 }
 
 /// What FileWiz asks for to find the clipboard. Windows does not need a window.
