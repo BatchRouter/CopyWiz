@@ -51,7 +51,11 @@ fn parts(data: &Path, program: &str) -> Vec<Part> {
         part(
             "nautilus",
             "nautilus/scripts/Paste with CopyWiz",
-            format!("#!/bin/sh\n{note}exec {command} --paste \"$PWD\"\n"),
+            // For search results, recent files or a server, Nautilus leaves this in its own
+            // folder. CopyWiz then gets the address and says that it cannot open that.
+            format!(
+                "#!/bin/sh\n{note}case $NAUTILUS_SCRIPT_CURRENT_URI in\nfile://*) folder=$PWD ;;\n*) folder=$NAUTILUS_SCRIPT_CURRENT_URI ;;\nesac\nexec {command} --paste \"$folder\"\n"
+            ),
             true,
         ),
         part(
@@ -220,6 +224,29 @@ mod tests {
         set_in(data, "x", false, |_| true).unwrap();
         assert_eq!(fs::read_to_string(&script).unwrap(), "mine");
         assert!(set_in(data, "x", true, |_| false).is_err());
+    }
+
+    #[test]
+    fn nautilus_only_pastes_into_the_folder_it_shows() {
+        let area = tempfile::tempdir().unwrap();
+        let home = area.path().join("my home");
+        fs::create_dir(&home).unwrap();
+        set_in(area.path(), "/bin/echo", true, |name| name == "nautilus").unwrap();
+        let script = area.path().join("nautilus/scripts/Paste with CopyWiz");
+        let shown = |address: &str| {
+            let output = std::process::Command::new("sh")
+                .arg(&script)
+                .current_dir(&home)
+                .env("NAUTILUS_SCRIPT_CURRENT_URI", address)
+                .output()
+                .unwrap();
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let local = format!("--paste {}\n", home.display());
+        assert_eq!(shown("file:///some/my%20home"), local);
+        for address in ["x-nautilus-search://1/", "recent:///", "sftp://host/a b"] {
+            assert_eq!(shown(address), format!("--paste {address}\n"));
+        }
     }
 
     #[test]
