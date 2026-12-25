@@ -79,7 +79,7 @@ if [[ "$mode" != --native ]]; then exit 0; fi
 
 case "$platform" in
     linux-*)
-        bash "$root/packaging/test-appimage.sh" "$dist/copywiz-$platform.AppImage" cwz "copywiz $version" '^CopyWiz$'
+        bash "$BUILDWIZ/linux/test-appimage.sh" "$dist/copywiz-$platform.AppImage" "$version" '^CopyWiz$'
         sudo dpkg -i "$dist/copywiz-$platform.deb"
         check_commands /usr/bin
         diff -qr "$root/packaging/notices" /usr/share/doc/copywiz/notices
