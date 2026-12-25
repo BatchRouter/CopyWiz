@@ -56,7 +56,9 @@ class CopyWizPaste(GObject.GObject, Nemo.LocationWidgetProvider):
         if not shown or not os.access(COPYWIZ, os.X_OK):
             return False
         here = min(shown, key=lambda place: steps_to(place, focus))
-        folder = Gio.File.new_for_uri(self.places[window][here]).get_path()
+        uri = self.places[window][here]
+        # A folder on a server can have a path here too.
+        folder = Gio.File.new_for_uri(uri).get_path() if uri.startswith("file://") else None
         files = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_contents(FILES)
         # Everything else stays with Nemo, which can also paste from a phone or a server.
         if not folder or files is None or not takes(files.get_data()):
