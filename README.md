@@ -198,6 +198,8 @@ cargo test --locked --release
 
 The two commands are in `target/dist-small` and the shared library is in `target/release`. Build the desktop with Rust 1.92 or newer using `cargo build --locked --profile desktop-dist -p copywiz-desktop`. Run the resulting `target/desktop-dist/copywiz-desktop` (add `.exe` on Windows), or place it beside the two terminal commands to use `cwz desktop`. Linux desktop builds need the system EGL, OpenGL, Wayland, X11 and xkbcommon development libraries. The [desktop, engine, CLI and C API are in crates/](crates/).
 
+To see changes in the window while you write them, use [live mode](https://github.com/BatchRouter/CoreWiz/blob/dev/AI/instructions/live.md) from CoreWiz.
+
 ## The Wiz family
 
 | Tool | What it does | Command |
