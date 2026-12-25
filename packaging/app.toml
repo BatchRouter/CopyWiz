@@ -1,0 +1,26 @@
+# What BuildWiz needs to know about CopyWiz. All settings:
+# https://github.com/BatchRouter/BuildWiz#settings
+name = "CopyWiz"
+id = "com.batchrouter.CopyWiz"
+publisher = "BatchRouter <hello@batchrouter.com>"
+publisher-url = "https://batchrouter.com"
+commands = ["cwz", "copywiz"]
+window = "copywiz-desktop"
+summary = "Copy files and folders and verify the result"
+description = """
+CopyWiz picks the quickest way to move every file, checks every byte with
+BLAKE3 on request, and reports exactly what could not be preserved."""
+
+[macos]
+each-processor = [".dmg", ".pkg"]
+
+# The packages also hold the C library, so CopyWiz makes and tests them with its own scripts.
+[own]
+linux = ["bash packaging/build.sh {system} {target} {version}"]
+macos = ["bash packaging/build.sh {system} {target} {version}"]
+windows = ["pwsh -NoProfile -File packaging/build.ps1 {system} {target} {version}"]
+universal = [
+    "bash packaging/universal.sh {version} dist",
+    "bash packaging/test-unix.sh {version} macos-universal dist --native",
+]
+files = ["copywiz-macos-universal.tar.gz"]

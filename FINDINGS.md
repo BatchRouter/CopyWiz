@@ -100,7 +100,7 @@ Also raced: rsync -a, ditto, plain cp -a on macOS, single-thread robocopy. CopyW
 ## Not yet measured
 
 - HDD→SSD and NAS behaviour of v0.2, and a big file onto the HDD under steadier conditions.
-- Linux and macOS speed. The code compiles for both, and `.github/workflows/ci.yml` runs it on real runners.
+- Linux and macOS speed. The code compiles for both, and `.github/workflows/build.yml` runs it on real runners.
 
 ## Windows Defender: the copying program's identity matters
 

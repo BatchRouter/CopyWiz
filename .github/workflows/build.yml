@@ -1,0 +1,65 @@
+name: Build and release
+
+# The steps come from BuildWiz: https://github.com/BatchRouter/BuildWiz
+# packaging/app.toml holds what is different here. A version tag on main publishes the release.
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    uses: BatchRouter/BuildWiz/.github/workflows/app.yml@b080d00d8a3ac6e13ddbb645f93dbd42ef60fc32 # v1.3.0
+    permissions:
+      actions: read
+      contents: write # Only the job that publishes a tag uses it.
+    with:
+      mac-files: ${{ vars.MAC_FILES }} # Our own Mac leaves its files there. Without the variable, GitHub's Macs build them.
+
+  # Compile-only checks for targets without a hosted runner.
+  cross-check:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-unknown-freebsd, aarch64-linux-android, x86_64-unknown-linux-musl]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - run: cargo +stable check --locked --target ${{ matrix.target }} --features copywiz-core/pure-blake3
+
+  # The names the branch rules of this repository ask for.
+  required:
+    name: ${{ matrix.name }}
+    needs: app
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        name:
+          - linux-x64
+          - linux-arm64
+          - macos-apple-silicon
+          - macos-intel
+          - windows-x64
+          - windows-arm64
+          - test (ubuntu-22.04)
+          - test (ubuntu-22.04-arm)
+          - test (macos-15)
+          - test (macos-15-intel)
+          - test (windows-2022)
+          - test (windows-11-arm)
+          - Universal macOS packages
+          - Verify the release asset set
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.app.result }}

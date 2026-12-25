@@ -37,8 +37,8 @@ else
     # The AppImage runs the apps; the C SDK stays in the other packages.
     cp -a "$stage/pkg" "$stage/appimage"
     rm -r "$stage/appimage/lib" "$stage/appimage/include"
-    bash "$root/packaging/appimage.sh" "$stage/appimage" "$root/packaging/com.batchrouter.CopyWiz.desktop" \
-        "$root/site/assets/copywiz.svg" copywiz-desktop "${platform#linux-}" "$version" CopyWiz \
+    bash "$BUILDWIZ/linux/appimage.sh" "$stage/appimage" "$root/packaging/com.batchrouter.CopyWiz.desktop" \
+        "$root/site/assets/copywiz.svg" copywiz-desktop "${platform#linux-}" "$version" \
         "$out/copywiz-$platform.AppImage"
 
     deb="$stage/deb"
