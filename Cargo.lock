@@ -615,7 +615,7 @@ dependencies = [
 
 [[package]]
 name = "copywiz-cli"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "copywiz-core",
  "winresource",
@@ -623,7 +623,7 @@ dependencies = [
 
 [[package]]
 name = "copywiz-core"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "blake3",
  "rayon",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "copywiz-desktop"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "copywiz-core",
  "eframe",
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "copywiz-ffi"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "copywiz-core",
 ]
