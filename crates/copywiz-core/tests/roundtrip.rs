@@ -509,6 +509,32 @@ fn a_big_file_can_be_stopped_halfway() {
     cleanup(src.parent().unwrap());
 }
 
+// The system copy follows a large file in steps, and a file can grow between two of them.
+#[test]
+fn a_file_that_grows_during_a_followed_copy_is_copied_whole() {
+    use copywiz_core::{CopyStrategy, Live};
+    use std::io::Write;
+    let (src, dst, _) = big_file("followed");
+    for verify in [false, true] {
+        let live = std::sync::Arc::new(Live::default());
+        let opts = Options { force_strategy: Some(CopyStrategy::OsCopy), verify, live: Some(live.clone()), ..Options::default() };
+        std::thread::scope(|scope| {
+            let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
+            while live.bytes().0 == 0 && !copy.is_finished() {
+                std::hint::spin_loop();
+            }
+            live.pause();
+            fs::File::options().append(true).open(&src).unwrap().write_all(b"more").unwrap();
+            // A very fast disk can finish first.
+            let halfway = live.bytes().0 < 70_000_000;
+            live.resume();
+            assert!(copy.join().unwrap().ok());
+            assert!(!halfway || fs::read(&src).unwrap() == fs::read(&dst).unwrap(), "the end is missing");
+        });
+    }
+    cleanup(src.parent().unwrap());
+}
+
 /// Every name in a folder, sorted.
 fn names(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();

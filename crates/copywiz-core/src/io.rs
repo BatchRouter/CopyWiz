@@ -106,7 +106,15 @@ fn stepped_copy(src: &Path, dst: &Path, meter: &Meter) -> io::Result<()> {
     if !kernel_copy_range(&input, &output, 0, meta.len(), meter)? {
         range_copy(&input, &output, 0, meta.len(), None, meter)?;
     }
+    // `fs::copy` reads to the end, also of a file that grew.
+    if input.metadata()?.len() != meta.len() {
+        return Err(size_changed());
+    }
     output.set_permissions(meta.permissions())
+}
+
+fn size_changed() -> io::Error {
+    io::Error::other("the source changed size during the copy")
 }
 
 #[derive(Debug, Default)]
@@ -464,7 +472,7 @@ pub fn chunked_copy(
         .collect::<io::Result<_>>()?;
     // Only the size seen by the scan was copied: a file that grew would be cut off.
     if fs::metadata(src)?.len() != size {
-        return Err(io::Error::other("the source changed size during the copy"));
+        return Err(size_changed());
     }
     Ok((hash.then(|| Digest::Chunks(hashes.into_iter().flatten().collect())), out))
 }
