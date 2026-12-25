@@ -46,16 +46,6 @@ pub fn prepare_dst(dst: &Path) -> io::Result<()> {
     }
 }
 
-/// Rung 1: ask the filesystem to share blocks. Fails fast where unsupported (e.g. NTFS).
-pub fn clone_file(src: &Path, dst: &Path) -> io::Result<()> {
-    if dst.exists() {
-        // Keep the old copy if the source can't be read.
-        File::open(src)?;
-        fs::remove_file(dst)?;
-    }
-    reflink_copy::reflink(src, dst)
-}
-
 /// How [`os_copy`] copies on Windows.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub struct WinCopy {
@@ -661,15 +651,6 @@ mod tests {
         assert!(chunked_copy(&src, &dst, &meta, 6, 4, false, &Meter::new(None, None)).is_err());
         fs::remove_file(&src).unwrap();
         fs::remove_file(&dst).unwrap();
-    }
-
-    #[test]
-    fn a_missing_source_leaves_the_old_copy() {
-        let old = std::env::temp_dir().join(format!("cwz-keep-{}", std::process::id()));
-        fs::write(&old, b"old").unwrap();
-        assert!(clone_file(&old.with_extension("missing"), &old).is_err());
-        assert_eq!(fs::read(&old).unwrap(), b"old");
-        fs::remove_file(&old).unwrap();
     }
 
     #[cfg(unix)]
