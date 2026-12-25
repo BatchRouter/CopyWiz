@@ -547,16 +547,16 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         let _ = t.join();
     }
 
+    if !shared.fresh {
+        shared.mine.lock().unwrap().extend(made_dirs.iter().filter_map(|d| name_id(d)));
+    }
+    let hardlinks_created = pool.install(|| make_hardlinks(&shared, &scan.hardlinks));
+    let symlinks_created = make_symlinks(&shared, &scan.symlinks);
     for (dir, rights) in std::mem::take(&mut *shared.unlocked.lock().unwrap()) {
         if let Err(e) = fs::set_permissions(&dir, rights) {
             shared.error(&dir, "dir-metadata", &e);
         }
     }
-    if !shared.fresh {
-        shared.mine.lock().unwrap().extend(made_dirs.iter().filter_map(|d| name_id(d)));
-    }
-    let hardlinks_created = make_hardlinks(&shared, &scan.hardlinks);
-    let symlinks_created = make_symlinks(&shared, &scan.symlinks);
 
     // Directory timestamps last, after every child exists (creating children changes a
     // directory's mtime; setting a child's times does not). Order between folders doesn't matter.
@@ -1046,21 +1046,30 @@ fn make_symlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
     made
 }
 
-fn make_hardlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
+fn make_hardlinks(sh: &Shared, links: &[(PathBuf, FileJob)]) -> u64 {
     let mut made = 0;
-    let not_copied = sh.not_copied.lock().unwrap();
-    for (first_dst, dst) in links {
+    for (first_dst, job) in links {
+        let dst = &job.dst;
         if sh.cancelled() {
             sh.error(dst, "hardlink", &cancelled_error());
             break;
         }
-        let result = if not_copied.contains(first_dst) {
+        let failed = sh.not_copied.lock().unwrap().contains(first_dst);
+        let result = if failed {
             Err(io::Error::other("the file it links to was not copied"))
         } else {
             place_link(sh, dst, |at| fs::hard_link(first_dst, at))
         };
         match result {
             Ok(()) => made += 1,
+            // The data matters more than the link: give this name a copy of its own.
+            Err(e) if no_hard_links(&e) => {
+                sh.drop_count("hardlinks_not_recreated");
+                sh.files_total.fetch_add(1, Relaxed);
+                sh.bytes_total.fetch_add(job.size, Relaxed);
+                sh.opts.found(job);
+                work(sh, job);
+            }
             Err(e) => {
                 sh.drop_count("hardlinks_not_recreated");
                 sh.error(dst, "hardlink", &e);
@@ -1068,6 +1077,21 @@ fn make_hardlinks(sh: &Shared, links: &[(PathBuf, PathBuf)]) -> u64 {
         }
     }
     made
+}
+
+/// Whether a drive refused a hard link because it has none, or no more for this file.
+fn no_hard_links(e: &io::Error) -> bool {
+    let codes: &[i32] = if cfg!(windows) {
+        // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_TOO_MANY_LINKS
+        &[1, 50, 1142]
+    } else if cfg!(any(target_os = "linux", target_os = "android")) {
+        // EPERM, EMLINK, ENOSYS, EOPNOTSUPP
+        &[1, 31, 38, 95]
+    } else {
+        // The same on macOS and the BSDs, where ENOTSUP can be a number of its own.
+        &[1, 31, 45, 78, 102]
+    };
+    e.raw_os_error().is_some_and(|code| codes.contains(&code))
 }
 
 /// Put a link at `dst`. What is there already goes only once its replacement exists, and what this
@@ -1110,8 +1134,8 @@ struct Scan {
     files: Vec<FileJob>,
     /// (source link, destination path)
     symlinks: Vec<(PathBuf, PathBuf)>,
-    /// (destination of the first copy, destination of the extra link)
-    hardlinks: Vec<(PathBuf, PathBuf)>,
+    /// (destination of the first copy, the file that gets a link to it)
+    hardlinks: Vec<(PathBuf, FileJob)>,
     errors: Vec<(PathBuf, io::Error)>,
     dropped: BTreeMap<String, u64>,
 }
@@ -1192,7 +1216,8 @@ fn scan_tree(
                 if meta.nlink() > 1 {
                     let key = (meta.dev(), meta.ino());
                     if let Some(first) = seen_inodes.get(&key) {
-                        scan.hardlinks.push((first.clone(), target));
+                        let job = FileJob { src: entry.path().to_path_buf(), dst: target, size: meta.len(), meta, key: 0 };
+                        scan.hardlinks.push((first.clone(), job));
                         continue;
                     }
                     seen_inodes.insert(key, target.clone());
