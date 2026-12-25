@@ -78,6 +78,9 @@ pub fn execute(request: &Request) -> Result<Outcome, String> {
     })?;
     let staged = stage.path().join("copy");
     let result = finish(request, &source, &staged, &destination);
+    // What is still staged has to go, read-only folders in it too.
+    #[cfg(unix)]
+    unlock(&staged);
     let stage_path = stage.path().to_owned();
     if let Err(error) = stage.close() {
         let cleanup = format!(
@@ -154,7 +157,7 @@ fn finish(
     if !summary.ok() {
         return Ok(Outcome::Incomplete(summary));
     }
-    publish(staged, destination).map_err(|error| {
+    place(staged, destination).map_err(|error| {
         format!(
             "Could not place the copy at {}: {error}",
             destination.display()
@@ -166,11 +169,45 @@ fn finish(
     })
 }
 
+/// A folder can only move to another folder while its owner may write in it, so a read-only
+/// one gets that right for the move.
+fn place(staged: &Path, destination: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = fs::symlink_metadata(staged)?;
+        let mode = meta.permissions().mode();
+        if meta.is_dir() && mode & 0o200 == 0 {
+            fs::set_permissions(staged, fs::Permissions::from_mode(mode | 0o200))?;
+            publish(staged, destination)?;
+            return fs::set_permissions(destination, meta.permissions());
+        }
+    }
+    publish(staged, destination)
+}
+
+/// Let the owner list and empty `folder` and all folders in it.
+#[cfg(unix)]
+fn unlock(folder: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = fs::symlink_metadata(folder) else {
+        return;
+    };
+    if !meta.is_dir() {
+        return;
+    }
+    let mode = meta.permissions().mode();
+    let _ = fs::set_permissions(folder, fs::Permissions::from_mode(mode | 0o700));
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        unlock(&entry.path());
+    }
+}
+
 fn cancelled(options: &Options) -> bool {
-    options
-        .cancel
-        .as_ref()
-        .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    let flag = options.cancel.as_ref();
+    let live = options.live.as_ref();
+    flag.is_some_and(|flag| flag.load(Ordering::Relaxed))
+        || live.is_some_and(|live| live.is_stopped())
 }
 
 /// Promote the staged copy on the same filesystem. The kernel checks for an existing
@@ -269,6 +306,33 @@ mod tests {
         assert_eq!(summary.verified_files, 1);
         assert!(destination.join("empty").is_dir());
         assert_eq!(fs::read(destination.join("file")).unwrap(), b"tree");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_folder_is_copied_and_nothing_stays_behind() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_area, request) = fixture();
+        let set = |path: &Path, mode| {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let inner = request.source.join("inner");
+        fs::create_dir_all(&inner).unwrap();
+        fs::write(inner.join("file"), b"payload").unwrap();
+        set(&inner, 0o555);
+        set(&request.source, 0o555);
+        let Outcome::Copied { destination, .. } = execute(&request).unwrap() else {
+            panic!("copy failed")
+        };
+        for folder in [&destination, &destination.join("inner")] {
+            let mode = fs::metadata(folder).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o555);
+        }
+        assert_eq!(fs::read_dir(&request.directory).unwrap().count(), 1);
+        for folder in [&request.source, &inner, &destination] {
+            set(folder, 0o755);
+        }
+        set(&destination.join("inner"), 0o755);
     }
 
     #[test]

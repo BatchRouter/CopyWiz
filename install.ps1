@@ -79,9 +79,39 @@ param(
         Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Unblock-File
 
         if (-not $NoPathUpdate) {
-            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-            if (($userPath -split ';') -notcontains $InstallDir) {
-                [Environment]::SetEnvironmentVariable('Path', ((@($userPath, $InstallDir) | Where-Object { $_ }) -join ';'), 'User')
+            # Through the registry: [Environment] would replace %VARIABLES% in your PATH with their current values.
+            $environment = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+            try {
+                $userPath = [string] $environment.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                $present = $userPath -split ';' | Where-Object {
+                    [Environment]::ExpandEnvironmentVariables($_.Trim().Trim('"')).TrimEnd('\') -ieq $InstallDir.TrimEnd('\')
+                }
+                if (-not $present) {
+                    $newPath = if ($userPath) { "$($userPath.TrimEnd(';'));$InstallDir" } else { $InstallDir }
+                    $kind = if ($environment.GetValueNames() -icontains 'Path') {
+                        $environment.GetValueKind('Path')
+                    } else {
+                        [Microsoft.Win32.RegistryValueKind]::ExpandString
+                    }
+                    $environment.SetValue('Path', $newPath, $kind)
+                }
+            } finally {
+                $environment.Dispose()
+            }
+            if (-not $present) {
+                # Tell running programs, so new terminals see the change.
+                Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class CopyWizShell {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr SendMessageTimeout(IntPtr window, uint message, UIntPtr wparam,
+        string lparam, uint flags, uint timeout, out UIntPtr result);
+}
+"@
+                $result = [UIntPtr]::Zero
+                [CopyWizShell]::SendMessageTimeout([IntPtr]0xffff, 0x001a, [UIntPtr]::Zero,
+                    'Environment', 2, 1000, [ref]$result) | Out-Null
             }
             if (($env:Path -split ';') -notcontains $InstallDir) { $env:Path += ";$InstallDir" }
         }

@@ -194,7 +194,13 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
 begin
   if CurUninstallStep = usUninstall then
+  begin
+    { Takes "Paste with CopyWiz" out of Explorer while the program is still there. }
+    Exec(ExpandConstant('{app}\copywiz-desktop.exe'), '--take-over off', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     RemoveFromUserPath;
+  end;
 end;

@@ -1,8 +1,11 @@
 //! Copy primitives for each rung of the ladder, plus hashing for verification.
 
+use crate::live::Meter;
+#[cfg(target_os = "linux")]
+use crate::live::STEP;
 use rayon::prelude::*;
 use std::cell::RefCell;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::Path;
 
@@ -26,6 +29,13 @@ pub fn prepare_dst(dst: &Path) -> io::Result<()> {
         Ok(m) if m.is_file() => {
             let mut p = m.permissions();
             if p.readonly() {
+                // Not `set_readonly(false)` on Unix: that would let every user write.
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    p.set_mode(p.mode() | 0o200);
+                }
+                #[cfg(not(unix))]
                 #[allow(clippy::permissions_set_readonly_false)]
                 p.set_readonly(false);
                 fs::set_permissions(dst, p)?;
@@ -36,45 +46,65 @@ pub fn prepare_dst(dst: &Path) -> io::Result<()> {
     }
 }
 
-/// Rung 1: ask the filesystem to share blocks. Fails fast where unsupported (e.g. NTFS).
-pub fn clone_file(src: &Path, dst: &Path) -> io::Result<()> {
-    if dst.exists() {
-        fs::remove_file(dst)?;
-    }
-    reflink_copy::reflink(src, dst)
+/// How [`os_copy`] copies on Windows.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct WinCopy {
+    /// Bypass the file cache, as robocopy /J does, for huge files.
+    pub unbuffered: bool,
+    /// (creation, last access) as FILETIME values to stamp on the destination *during* the copy,
+    /// through the handle CopyFileExW hands its progress callback. CopyFileExW itself keeps only
+    /// the modification time, so this saves reopening every file afterwards.
+    pub times: Option<(u64, u64)>,
+    /// Hash source and destination through CopyFileExW's own open handles when the data stream is
+    /// done, so verification needs no extra file opens.
+    pub verify: bool,
+    /// Use CopyFile2 (what robocopy uses) instead of CopyFileExW.
+    pub copyfile2: bool,
+    pub extra_flags: u32,
 }
 
 /// Rung 2: the OS copy primitive (CopyFileExW / copy_file_range / fclonefileat+fcopyfile).
-///
-/// `unbuffered` (Windows only): bypass the file cache, as robocopy /J does, for huge files.
-/// `times` (Windows only): (creation, last access) as FILETIME values to stamp on the destination
-/// *during* the copy, through the handle CopyFileExW hands its progress callback. CopyFileExW
-/// itself keeps only the modification time, so this saves reopening every file afterwards.
-/// `verify` (Windows only): hash source and destination through CopyFileExW's own open handles
-/// when the data stream is done, so verification needs no extra file opens.
-/// `copyfile2` (Windows only): use CopyFile2 (what robocopy uses) instead of CopyFileExW.
-pub fn os_copy(
-    src: &Path,
-    dst: &Path,
-    unbuffered: bool,
-    times: Option<(u64, u64)>,
-    verify: bool,
-    copyfile2: bool,
-    extra_flags: u32,
-) -> io::Result<OsCopyOut> {
+pub fn os_copy(src: &Path, dst: &Path, how: &WinCopy, meter: &Meter) -> io::Result<OsCopyOut> {
     #[cfg(windows)]
     {
-        if copyfile2 {
-            win_copy2(src, dst, unbuffered, times, verify, extra_flags)
+        if how.copyfile2 {
+            win_copy2(src, dst, how)
         } else {
-            win_copy(src, dst, unbuffered, times, verify, extra_flags)
+            win_copy(src, dst, how, meter)
         }
     }
     #[cfg(not(windows))]
     {
-        let _ = (unbuffered, times, verify, copyfile2, extra_flags);
+        let _ = how;
+        #[cfg(target_os = "linux")]
+        if meter.follows(fs::metadata(src)?.len()) {
+            return stepped_copy(src, dst, meter).map(|()| OsCopyOut::default());
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = meter;
         fs::copy(src, dst).map(|_| OsCopyOut::default())
     }
+}
+
+/// What `fs::copy` does (the kernel moves the data, the access rights come along), in steps that
+/// can be counted and stopped.
+#[cfg(target_os = "linux")]
+fn stepped_copy(src: &Path, dst: &Path, meter: &Meter) -> io::Result<()> {
+    let input = File::open(src)?;
+    let meta = input.metadata()?;
+    let output = create_dst(dst, &meta, false)?;
+    if !kernel_copy_range(&input, &output, 0, meta.len(), meter)? {
+        range_copy(&input, &output, 0, meta.len(), None, meter)?;
+    }
+    // `fs::copy` reads to the end, also of a file that grew.
+    if input.metadata()?.len() != meta.len() {
+        return Err(size_changed());
+    }
+    output.set_permissions(meta.permissions())
+}
+
+fn size_changed() -> io::Error {
+    io::Error::other("the source changed size during the copy")
 }
 
 #[derive(Debug, Default)]
@@ -128,15 +158,17 @@ pub(crate) fn wide_path(p: &Path) -> Vec<u16> {
 }
 
 #[cfg(windows)]
-fn win_copy(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>, verify: bool, extra_flags: u32) -> io::Result<OsCopyOut> {
+fn win_copy(src: &Path, dst: &Path, how: &WinCopy, meter: &Meter) -> io::Result<OsCopyOut> {
     use std::ffi::c_void;
     use windows_sys::Win32::Foundation::{FILETIME, HANDLE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
         CopyFileExW, SetFileTime, CALLBACK_CHUNK_FINISHED, COPY_FILE_NO_BUFFERING, LPPROGRESS_ROUTINE_CALLBACK_REASON,
-        PROGRESS_CONTINUE,
+        PROGRESS_CANCEL, PROGRESS_CONTINUE,
     };
 
-    struct Ctx {
+    struct Ctx<'a> {
+        meter: &'a Meter<'a>,
+        seen: u64,
         created: FILETIME,
         accessed: FILETIME,
         want: bool,
@@ -149,7 +181,7 @@ fn win_copy(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>,
     }
     unsafe extern "system" fn progress(
         _total: i64,
-        _transferred: i64,
+        transferred: i64,
         stream_size: i64,
         stream_transferred: i64,
         stream_number: u32,
@@ -160,6 +192,13 @@ fn win_copy(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>,
     ) -> u32 {
         // SAFETY: `data` is the &mut Ctx passed to CopyFileExW below, alive for the whole call.
         let ctx = unsafe { &mut *(data as *mut Ctx) };
+        let transferred = transferred as u64;
+        let more = transferred.saturating_sub(ctx.seen);
+        ctx.seen = transferred;
+        if ctx.meter.step(more).is_err() {
+            // CopyFileExW removes the unfinished file.
+            return PROGRESS_CANCEL;
+        }
         if ctx.want && !ctx.done && !dst.is_null() && dst != INVALID_HANDLE_VALUE {
             // SAFETY: CopyFileExW's own open destination handle; null = leave last-write time alone.
             ctx.done = unsafe { SetFileTime(dst, &ctx.created, &ctx.accessed, std::ptr::null()) } != 0;
@@ -182,9 +221,11 @@ fn win_copy(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>,
         PROGRESS_CONTINUE
     }
 
+    let &WinCopy { unbuffered, times, extra_flags, .. } = how;
     let (c, a) = times.unwrap_or((0, 0));
-    let verify = verify && !unbuffered; // unbuffered handles need aligned reads: verify by reopening
-    let mut ctx = Ctx { created: ft(c), accessed: ft(a), want: times.is_some(), done: false, verify, hashes: None };
+    let verify = how.verify && !unbuffered; // unbuffered handles need aligned reads: verify by reopening
+    let follow = meter.follows(fs::metadata(src)?.len());
+    let mut ctx = Ctx { meter, seen: 0, created: ft(c), accessed: ft(a), want: times.is_some(), done: false, verify, hashes: None };
     let (s, d) = (wide_path(src), wide_path(dst));
     let flags = extra_flags | if unbuffered { COPY_FILE_NO_BUFFERING } else { 0 };
     // SAFETY: NUL-terminated paths; callback + context valid for the duration of the call.
@@ -192,7 +233,7 @@ fn win_copy(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>,
         CopyFileExW(
             s.as_ptr(),
             d.as_ptr(),
-            (times.is_some() || verify).then_some(progress as _),
+            (times.is_some() || verify || follow).then_some(progress as _),
             (&mut ctx as *mut Ctx).cast(),
             std::ptr::null_mut(),
             flags,
@@ -207,7 +248,7 @@ fn win_copy(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>,
 /// CopyFile2 variant of [`win_copy`]: same tricks (times + hashes through its own handles),
 /// done in the STREAM_FINISHED message.
 #[cfg(windows)]
-fn win_copy2(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>, verify: bool, extra_flags: u32) -> io::Result<OsCopyOut> {
+fn win_copy2(src: &Path, dst: &Path, how: &WinCopy) -> io::Result<OsCopyOut> {
     use std::ffi::c_void;
     use windows_sys::Win32::Foundation::{FILETIME, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
@@ -249,8 +290,9 @@ fn win_copy2(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>
         COPYFILE2_PROGRESS_CONTINUE
     }
 
+    let &WinCopy { unbuffered, times, extra_flags, .. } = how;
     let (c, a) = times.unwrap_or((0, 0));
-    let verify = verify && !unbuffered;
+    let verify = how.verify && !unbuffered;
     let mut ctx = Ctx { created: ft(c), accessed: ft(a), want: times.is_some(), done: false, verify, hashes: None };
     let params = COPYFILE2_EXTENDED_PARAMETERS {
         dwSize: std::mem::size_of::<COPYFILE2_EXTENDED_PARAMETERS>() as u32,
@@ -270,6 +312,44 @@ fn win_copy2(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>
     Ok(OsCopyOut { times_done: ctx.done, hashes: ctx.hashes })
 }
 
+/// Create an empty file at `dst`, private like the source. Fails when something has the name.
+pub fn claim(dst: &Path, src: &Metadata) -> io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        options.mode(src.mode() & 0o777 | 0o200);
+    }
+    #[cfg(not(unix))]
+    let _ = src;
+    options.open(dst).map(drop)
+}
+
+/// Create or empty the destination. On Unix it gets the source's access rights before any data,
+/// so nobody else can read a private file while it is being copied.
+fn create_dst(dst: &Path, src: &Metadata, read: bool) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(read).write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        // Writable for us even when the source isn't: `chunked_copy` opens it again.
+        let mode = src.mode() & 0o777 | 0o200;
+        let file = options.mode(mode).open(dst)?;
+        // An existing file keeps its old rights. If they can't be changed, `meta` reports it later.
+        if file.metadata()?.mode() & 0o777 & !mode != 0 {
+            let _ = file.set_permissions(fs::Permissions::from_mode(mode));
+        }
+        Ok(file)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = src;
+        options.open(dst)
+    }
+}
+
 /// Rung 3: single-threaded read/write loop, optionally hashing as the bytes pass by.
 /// Returns the still-open destination so metadata can be set without reopening the file.
 ///
@@ -283,12 +363,14 @@ fn win_copy2(src: &Path, dst: &Path, unbuffered: bool, times: Option<(u64, u64)>
 pub fn buffered_copy(
     src: &Path,
     dst: &Path,
+    meta: &Metadata,
     size_hint: u64,
     hash: bool,
     src_flags: u32,
+    meter: &Meter,
 ) -> io::Result<(Option<(Digest, blake3::Hash)>, File)> {
     let mut input = open_src(src, src_flags)?;
-    let mut output = OpenOptions::new().read(hash).write(true).create(true).truncate(true).open(dst)?;
+    let mut output = create_dst(dst, meta, hash)?;
     if size_hint > 0 {
         output.set_len(size_hint)?;
     }
@@ -308,6 +390,7 @@ pub fn buffered_copy(
             }
             output.write_all(&buf[..n])?;
             total += n as u64;
+            meter.step(n as u64)?;
         }
     })?;
     if written != size_hint {
@@ -360,63 +443,81 @@ fn hash_file_range(f: &File, len: u64) -> io::Result<blake3::Hash> {
 pub fn chunked_copy(
     src: &Path,
     dst: &Path,
+    meta: &Metadata,
     size: u64,
     chunk: u64,
     hash: bool,
+    meter: &Meter,
 ) -> io::Result<(Option<Digest>, File)> {
+    // Keep the old copy if the source can't be read.
+    File::open(src)?;
     // Create and pre-size the destination so chunks can land anywhere, in any order.
     // This handle stays open so metadata can be applied at the end without a reopen.
-    let out = File::create(dst)?;
+    let out = create_dst(dst, meta, false)?;
     out.set_len(size)?;
     let ranges = chunk_ranges(size, chunk);
     let hashes: Vec<Option<blake3::Hash>> = ranges
         .par_iter()
-        .map(|&(off, len)| copy_range(src, dst, off, len, hash))
+        .map(|&(off, len)| copy_range(src, dst, off, len, hash, meter))
         .collect::<io::Result<_>>()?;
+    // Only the size seen by the scan was copied: a file that grew would be cut off.
+    if fs::metadata(src)?.len() != size {
+        return Err(size_changed());
+    }
     Ok((hash.then(|| Digest::Chunks(hashes.into_iter().flatten().collect())), out))
 }
 
-fn copy_range(src: &Path, dst: &Path, off: u64, len: u64, hash: bool) -> io::Result<Option<blake3::Hash>> {
+fn copy_range(src: &Path, dst: &Path, off: u64, len: u64, hash: bool, meter: &Meter) -> io::Result<Option<blake3::Hash>> {
     let input = File::open(src)?;
     let output = OpenOptions::new().write(true).open(dst)?;
     // Linux: when we don't need to see the bytes, let the kernel move them
     // (no user-space copy; reflink on btrfs/XFS; server-side copy on NFS 4.2).
     #[cfg(target_os = "linux")]
-    if !hash && kernel_copy_range(&input, &output, off, len)? {
+    if !hash && kernel_copy_range(&input, &output, off, len, meter)? {
         return Ok(None);
     }
     let mut hasher = hash.then(blake3::Hasher::new);
+    range_copy(&input, &output, off, len, hasher.as_mut(), meter)?;
+    Ok(hasher.map(|h| h.finalize()))
+}
+
+/// Read and write one range, optionally hashing as the bytes pass by.
+fn range_copy(input: &File, output: &File, off: u64, len: u64, mut hasher: Option<&mut blake3::Hasher>, meter: &Meter) -> io::Result<()> {
     BUF.with(|b| -> io::Result<()> {
         let mut buf = b.borrow_mut();
         let mut done = 0u64;
         while done < len {
             let want = ((len - done) as usize).min(buf.len());
-            let n = read_full_at(&input, &mut buf[..want], off + done)?;
+            let n = read_full_at(input, &mut buf[..want], off + done)?;
             if n == 0 {
                 return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "source shrank during copy"));
             }
             if let Some(h) = hasher.as_mut() {
                 h.update(&buf[..n]);
             }
-            write_all_at(&output, &buf[..n], off + done)?;
+            write_all_at(output, &buf[..n], off + done)?;
             done += n as u64;
+            meter.step(n as u64)?;
         }
         Ok(())
-    })?;
-    Ok(hasher.map(|h| h.finalize()))
+    })
 }
 
 /// copy_file_range over one range. `Ok(false)` = the kernel can't do it for this pair of files
 /// (cross-filesystem since 5.19, old kernel, special filesystem); the caller falls back.
 #[cfg(target_os = "linux")]
-fn kernel_copy_range(input: &File, output: &File, off: u64, len: u64) -> io::Result<bool> {
+fn kernel_copy_range(input: &File, output: &File, off: u64, len: u64, meter: &Meter) -> io::Result<bool> {
     use rustix::io::Errno;
     let (mut off_in, mut off_out, mut left) = (off, off, len);
+    let most = if meter.follows(u64::MAX) { STEP } else { 1 << 30 };
     while left > 0 {
-        let want = left.min(1 << 30) as usize;
+        let want = left.min(most) as usize;
         match rustix::fs::copy_file_range(input, Some(&mut off_in), output, Some(&mut off_out), want) {
             Ok(0) => return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "source shrank during copy")),
-            Ok(n) => left -= n as u64,
+            Ok(n) => {
+                left -= n as u64;
+                meter.step(n as u64)?;
+            }
             Err(Errno::INTR) => {}
             Err(Errno::XDEV | Errno::NOSYS | Errno::OPNOTSUPP | Errno::INVAL) if left == len => return Ok(false),
             Err(e) => return Err(e.into()),
@@ -539,5 +640,38 @@ mod tests {
         let r = chunk_ranges(10, 4);
         assert_eq!(r, vec![(0, 4), (4, 4), (8, 2)]);
         assert!(chunk_ranges(0, 4).is_empty());
+    }
+
+    #[test]
+    fn a_source_that_grew_since_the_scan_is_not_cut_off() {
+        let src = std::env::temp_dir().join(format!("cwz-grown-{}", std::process::id()));
+        let dst = src.with_extension("copy");
+        fs::write(&src, b"longer than before").unwrap();
+        let meta = fs::metadata(&src).unwrap();
+        assert!(chunked_copy(&src, &dst, &meta, 6, 4, false, &Meter::new(None, None)).is_err());
+        fs::remove_file(&src).unwrap();
+        fs::remove_file(&dst).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_files_are_private_from_the_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cwz-modes-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (src, new, old) = (dir.join("src"), dir.join("new"), dir.join("old"));
+        for (path, mode) in [(&src, 0o400), (&old, 0o644)] {
+            fs::write(path, b"x").unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        }
+        let meta = fs::metadata(&src).unwrap();
+        for dst in [&new, &old] {
+            let file = create_dst(dst, &meta, false).unwrap();
+            assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        fs::set_permissions(&old, fs::Permissions::from_mode(0o444)).unwrap();
+        prepare_dst(&old).unwrap();
+        assert_eq!(fs::metadata(&old).unwrap().permissions().mode() & 0o777, 0o644);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }
