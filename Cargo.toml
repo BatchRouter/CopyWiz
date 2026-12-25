@@ -18,6 +18,10 @@ walkdir = "2.5"
 blake3 = "1.5"
 reflink-copy = "0.1"
 
+# FileWiz uses this engine too. This way there is only one of it in the desktop program.
+[patch."https://github.com/BatchRouter/CopyWiz.git"]
+copywiz-core = { path = "crates/copywiz-core" }
+
 # Library builds (copywiz.dll / .so / .dylib): panics must unwind so the C API can turn them
 # into an error code instead of killing the host program.
 [profile.release]
@@ -43,3 +47,7 @@ opt-level = 3
 inherits = "release"
 lto = false
 codegen-units = 16
+
+# Keeps the scale of the screen on Linux. See third-party/README.md in CoreWiz.
+[patch.crates-io]
+winit = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "94eb24ce4cdb07f0fa1cef0663ba0115186c63ef" }

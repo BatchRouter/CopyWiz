@@ -166,6 +166,7 @@ pub fn apply_owner(dst: &Path, src: &Metadata) -> io::Result<()> {
 pub fn limitations() -> Vec<String> {
     let mut v = vec![
         "ACLs / security descriptors are not copied (destination inherits its parent's)".to_string(),
+        "sparse files may be written out in full and take more room on the destination".to_string(),
     ];
     if cfg!(windows) {
         v.push("NTFS alternate data streams are kept only by the os_copy strategy".into());

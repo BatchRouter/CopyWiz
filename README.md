@@ -74,9 +74,24 @@ In this generated example, `cwz copy --verify ./Photos ./Photos-verified` report
 
 Run `cwz desktop`, or open CopyWiz from the Windows Start menu after using Setup. From a portable archive, extract it and run `copywiz-desktop` (`copywiz-desktop.exe` on Windows).
 
-Choose a file or folder, then choose the existing folder where the copy should go. Keep the original name or enter a new one. Open **Copy options** to enable **Verify copied bytes with BLAKE3**, select metadata to keep, or adjust the worker count. Select **Copy** and read the verification and metadata report when it finishes.
+Choose a file or folder, then choose the existing folder where the copy should go. Keep the original name or enter a new one. Open **Copy options** to enable **Check every copied byte with BLAKE3**, select metadata to keep, or adjust the worker count. Select **Copy**. While it runs, the window shows the current file, the files and bytes that are done and left, the time that is left, and a graph of the speed. You can pause the copy or stop it. The verification and metadata report follows when it finishes.
 
 The desktop stages transfers on the destination filesystem, then places completed copies under a new name. It refuses to overwrite a file or merge into an existing folder. Cancellation waits for in-flight file operations and discards the staged copy. The destination filesystem must support renaming without replacement.
+
+#### Paste with CopyWiz in your file manager
+
+Turn on **Paste with CopyWiz** in the window, or run `copywiz-desktop --take-over on`. Turn it off the same way, and CopyWiz removes what it added. The Windows uninstaller does this for you. On Linux, turn it off before you remove CopyWiz.
+
+| File manager | Ctrl+V | Right-click menu |
+|---|---|---|
+| Nemo with the package python-nemo | CopyWiz | Paste with CopyWiz |
+| Nemo | Nemo | Paste with CopyWiz |
+| Nautilus | Nautilus | Scripts, Paste with CopyWiz |
+| Dolphin | Dolphin | Paste with CopyWiz |
+| Explorer | Windows | Paste with CopyWiz (Windows 11: under "Show more options") |
+| Finder | macOS | Not yet |
+
+A window with the progress opens when the copy takes longer than a moment. On Linux, a file whose name is taken gets a new name next to the old one. Windows asks what to do.
 
 ### Terminal
 
@@ -103,7 +118,7 @@ For a disposable demo, make a `Photos` folder in an empty directory and place an
 - **Copy strategy per file.** CopyWiz tries a same-volume copy-on-write clone where supported, then selects the operating system copy API, a buffered stream or parallel chunks based on file size, storage type and verification settings. Large copies on rotating or unknown storage use a sequential path.
 - **Reads hard drives in disk order.** When the source is a spinning disk, CopyWiz reads files in the order they sit on the disk (NTFS file ID or inode), which cuts seeking. Copying 18,573 files from a hard drive took 12.7 s instead of 15.6 s.
 - **Concurrency by storage route.** `cwz media` reports best-effort storage detection. CopyWiz selects a worker count automatically. `--adaptive` is an experimental option for tuning workers during a copy.
-- **Check the bytes.** `--verify` compares BLAKE3 hashes for regular files. It reuses open handles where available and reads files back when the copy path needs it.
+- **Check the bytes.** `--verify` compares BLAKE3 hashes for regular files. It reuses open handles where available and reads files back when the copy path needs it. The read may come from the system's file cache, so it does not prove that the data has reached the drive.
 - **Read the copy report.** Review counts, timings, errors and metadata notices. Add `--json` for a report that scripts can parse.
 
 ### Embed it
@@ -113,9 +128,11 @@ For a disposable demo, make a `Photos` folder in an empty directory and place an
 
 ### Known limits
 
-CopyWiz preserves supported timestamps and permissions. Windows ACLs, owners and hard-link relationships on Windows, and Unix extended attributes are outside current preservation support. Setuid and setgid bits on files are left out and reported. The native Windows copy path can carry NTFS alternate data streams, subject to destination filesystem support. Review the report when metadata matters.
+CopyWiz preserves supported timestamps and permissions. Windows ACLs, owners and hard-link relationships on Windows, and Unix extended attributes are outside current preservation support. Setuid and setgid bits on files are left out and reported. The native Windows copy path can carry NTFS alternate data streams, subject to destination filesystem support. Sparse files may be written out in full. Review the report when metadata matters.
 
-When you copy into an existing folder, a link that is in the way of a copied file or folder is replaced, so nothing is written outside the destination. The same goes for a file with more than one name (hard link): the copy gets its own file and the other names keep the old contents.
+When you copy into an existing folder, a link that is in the way of a copied file or folder is replaced, so nothing is written outside the destination. The same goes for a file with more than one name (hard link): the copy gets its own file and the other names keep the old contents. Folders that were already there keep their permissions and dates.
+
+A file that replaces another is first written next to it under a temporary name that starts with `.copywiz-`, and moved over it when it is complete. The drive needs room for both, and a crash can leave the temporary file behind. Two files whose names the destination drive cannot tell apart, such as `a.txt` and `A.txt` on many USB sticks, do not replace each other: the second one is reported as an error.
 
 ## Research and benchmarks
 

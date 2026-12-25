@@ -20,7 +20,7 @@ USAGE:
 COPY OPTIONS:
     -j, --threads <N>             parallel copies (0 = automatic) [default: 0]
         --adaptive                tune the number of parallel copies while copying (experimental)
-        --verify                  BLAKE3-verify every file after copying
+        --verify                  BLAKE3-verify every file (may read back from the cache)
         --no-clone                never try copy-on-write clones
         --no-times                do not copy timestamps
         --json                    print the full summary as JSON

@@ -438,3 +438,221 @@ mod unix {
         }
     }
 }
+
+fn big_file(name: &str) -> (PathBuf, PathBuf, Vec<u8>) {
+    let root = tmp(name);
+    fs::create_dir_all(&root).unwrap();
+    let data: Vec<u8> = (0..70_000_000u32).map(|i| (i ^ (i >> 11)) as u8).collect();
+    fs::write(root.join("big"), &data).unwrap();
+    (root.join("big"), root.join("copy"), data)
+}
+
+#[test]
+fn a_big_file_reports_its_bytes_while_it_is_copied() {
+    use copywiz_core::{CopyStrategy::*, Live};
+    let (src, dst, data) = big_file("live");
+    for (strategy, verify) in [(OsCopy, false), (Buffered, false), (Buffered, true), (Chunked, false), (Chunked, true)] {
+        let live = std::sync::Arc::new(Live::default());
+        // Waiting before the first byte makes sure that this thread sees the copy half done.
+        live.pause();
+        let opts = Options { force_strategy: Some(strategy), verify, allow_clone: false, live: Some(live.clone()), ..Options::default() };
+        std::thread::scope(|scope| {
+            let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
+            while live.files().1 == 0 {
+                std::thread::yield_now();
+            }
+            assert_eq!((live.bytes(), live.files()), ((0, data.len() as u64), (0, 1)));
+            let mut parts = std::collections::BTreeSet::new();
+            live.resume();
+            while !copy.is_finished() {
+                parts.insert(live.bytes().0);
+                std::thread::yield_now();
+            }
+            assert!(copy.join().unwrap().ok(), "{strategy:?} {verify}");
+            // The system copy of macOS moves a file in one go.
+            let steps = parts.iter().any(|&bytes| 0 < bytes && bytes < data.len() as u64);
+            assert!(steps || cfg!(target_os = "macos"), "{strategy:?} {verify}: {parts:?}");
+        });
+        assert_eq!((live.bytes().0, live.files().0), (data.len() as u64, 1), "{strategy:?} {verify}");
+        assert_eq!(live.current(), src);
+        assert!(fs::read(&dst).unwrap() == data);
+        fs::remove_file(&dst).unwrap();
+    }
+    cleanup(src.parent().unwrap());
+}
+
+#[test]
+fn a_big_file_can_be_stopped_halfway() {
+    use copywiz_core::{CopyStrategy::*, Live};
+    let (src, dst, _) = big_file("halfway");
+    for strategy in [OsCopy, Buffered, Chunked] {
+        fs::write(&dst, "old").unwrap();
+        let live = std::sync::Arc::new(Live::default());
+        let opts = Options { force_strategy: Some(strategy), allow_clone: false, live: Some(live.clone()), ..Options::default() };
+        std::thread::scope(|scope| {
+            let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
+            while live.bytes().0 == 0 {
+                std::thread::yield_now();
+            }
+            live.stop();
+            let summary = copy.join().unwrap();
+            // A very fast disk can finish first.
+            if !summary.ok() {
+                assert_eq!((summary.files_copied, summary.files_failed, summary.errors_total), (0, 0, 0), "{strategy:?}");
+                assert_eq!(live.bytes().0, 0);
+                assert_eq!(fs::read(&dst).unwrap(), b"old", "{strategy:?} changed the old file");
+                assert_eq!(names(src.parent().unwrap()), ["big", "copy"], "{strategy:?} left a half-finished file");
+            }
+        });
+        let _ = fs::remove_file(&dst);
+    }
+    cleanup(src.parent().unwrap());
+}
+
+/// Every name in a folder, sorted.
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
+// A file system that does not tell two names apart cannot be had in a test. Instead, the name of
+// the second file is made to lead to the first copy while the run is going on.
+#[cfg(unix)]
+#[test]
+fn a_second_name_for_the_same_target_replaces_nothing() {
+    for existed in [false, true] {
+        for strategy in [Strategy::Clone, Strategy::OsCopy, Strategy::Buffered, Strategy::Chunked] {
+            for link in [false, true] {
+                let root = tmp(&format!("one-name-{existed}-{}-{link}", strategy.name()));
+                let (src, dst) = (root.join("src"), root.join("dst"));
+                fs::create_dir_all(&src).unwrap();
+                fs::write(src.join("a"), "from a").unwrap();
+                if link {
+                    std::os::unix::fs::symlink("a", src.join("b")).unwrap();
+                } else {
+                    fs::write(src.join("b"), "from b").unwrap();
+                }
+                if existed {
+                    fs::create_dir_all(&dst).unwrap();
+                }
+                let out = dst.clone();
+                let progress = std::sync::Arc::new(move |p: copywiz_core::Progress| {
+                    if p.files_done == 1 {
+                        let (first, second) = if out.join("a").exists() { ("a", "b") } else { ("b", "a") };
+                        fs::hard_link(out.join(first), out.join(second)).unwrap();
+                    }
+                });
+                let opts = Options { force_strategy: Some(strategy), threads: 1, queue: true, progress: Some(progress), ..Options::default() };
+                let s = copy(&src, &dst, &opts).unwrap();
+                assert!(!s.ok(), "{s:#?}");
+                assert_eq!(s.errors_total, 1, "{s:#?}");
+                // Both names still hold the first copy, and nothing else is left.
+                assert_eq!(names(&dst), ["a", "b"]);
+                let kept = fs::read_to_string(dst.join("a")).unwrap();
+                assert_eq!(fs::read_to_string(dst.join("b")).unwrap(), kept);
+                assert!(kept == "from a" || kept == "from b" && !link, "{kept}");
+                fs::remove_dir_all(&root).unwrap();
+            }
+        }
+    }
+}
+
+// Reading /proc/self/mem at its start fails, for root as well.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failed_copy_leaves_the_old_file_and_nothing_else() {
+    for strategy in [Strategy::Clone, Strategy::OsCopy, Strategy::Buffered] {
+        let root = tmp(&format!("read-error-{}", strategy.name()));
+        fs::create_dir_all(root.join("dst")).unwrap();
+        fs::write(root.join("dst/mem"), "old").unwrap();
+        let opts = Options { force_strategy: Some(strategy), ..Options::default() };
+        for target in ["dst", "new"] {
+            assert!(!copy(Path::new("/proc/self/mem"), &root.join(target), &opts).unwrap().ok());
+        }
+        assert_eq!(fs::read_to_string(root.join("dst/mem")).unwrap(), "old");
+        assert_eq!(names(&root), ["dst"]);
+        assert_eq!(names(&root.join("dst")), ["mem"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+#[test]
+fn a_file_that_grows_after_the_scan_is_copied_whole() {
+    let root = tmp("grown");
+    let (src, dst) = (root.join("src"), root.join("dst"));
+    fs::create_dir_all(&src).unwrap();
+    for name in ["a", "b"] {
+        fs::write(src.join(name), "start").unwrap();
+    }
+    let (from, to) = (src.clone(), dst.clone());
+    let progress = std::sync::Arc::new(move |p: copywiz_core::Progress| {
+        if p.files_done == 1 {
+            let later = if to.join("a").exists() { "b" } else { "a" };
+            fs::write(from.join(later), "start and more").unwrap();
+        }
+    });
+    let opts = Options { force_strategy: Some(Strategy::Chunked), threads: 1, queue: true, progress: Some(progress), ..Options::default() };
+    assert!(copy(&src, &dst, &opts).unwrap().ok());
+    for name in ["a", "b"] {
+        assert_eq!(fs::read(src.join(name)).unwrap(), fs::read(dst.join(name)).unwrap());
+    }
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn folders_that_were_there_keep_their_rights() {
+    use std::os::unix::fs::PermissionsExt;
+    let set = |p: &Path, mode| fs::set_permissions(p, fs::Permissions::from_mode(mode)).unwrap();
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    for pipeline in [false, true] {
+        let root = tmp(&format!("kept-rights-{pipeline}"));
+        let (src, dst) = (root.join("src"), root.join("dst"));
+        for dir in [src.join("sub"), src.join("new"), dst.join("sub")] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        for dir in [&src, &src.join("sub"), &src.join("new")] {
+            set(dir, 0o755);
+        }
+        for dir in [&dst, &dst.join("sub")] {
+            set(dir, 0o700);
+        }
+        let s = copy(&src, &dst, &Options { pipeline, ..Options::default() }).unwrap();
+        assert!(s.ok(), "{s:#?}");
+        assert_eq!((mode(&dst), mode(&dst.join("sub")), mode(&dst.join("new"))), (0o700, 0o700, 0o755));
+        fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+// As in a second copy of a tree of read-only folders.
+#[cfg(unix)]
+#[test]
+fn a_file_in_a_read_only_folder_is_replaced() {
+    use std::os::unix::fs::PermissionsExt;
+    let set = |p: &Path, mode| fs::set_permissions(p, fs::Permissions::from_mode(mode)).unwrap();
+    let root = tmp("read-only-folder");
+    let (src, dst) = (root.join("src"), root.join("dst"));
+    for dir in [src.join("sub"), dst.join("sub")] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    fs::write(src.join("sub/f"), "new").unwrap();
+    fs::write(dst.join("sub/f"), "old").unwrap();
+    set(&dst.join("sub/f"), 0o444);
+    set(&dst.join("sub"), 0o555);
+    let s = copy(&src, &dst, &Options::default()).unwrap();
+    assert!(s.ok(), "{s:#?}");
+    assert_eq!(fs::read_to_string(dst.join("sub/f")).unwrap(), "new");
+    assert_eq!(fs::metadata(dst.join("sub")).unwrap().permissions().mode() & 0o777, 0o555);
+    assert_eq!(names(&dst.join("sub")), ["f"]);
+    set(&dst.join("sub"), 0o755);
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_device_is_not_a_source() {
+    let dst = tmp("device");
+    assert!(copy(Path::new("/dev/null"), &dst, &Options::default()).is_err());
+    assert!(!dst.exists());
+}
