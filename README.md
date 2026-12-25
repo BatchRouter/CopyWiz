@@ -87,11 +87,13 @@ Turn on **Paste with CopyWiz** in the window, or run `copywiz-desktop --take-ove
 | Nemo with the package python-nemo | CopyWiz | Paste with CopyWiz |
 | Nemo | Nemo | Paste with CopyWiz |
 | Nautilus | Nautilus | Scripts, Paste with CopyWiz |
-| Dolphin | Dolphin | Paste with CopyWiz |
+| Dolphin in an X11 session | Dolphin | Paste with CopyWiz |
 | Explorer | Windows | Paste with CopyWiz (Windows 11: under "Show more options") |
 | Finder | macOS | Not yet |
 
 A window with the progress opens when the copy takes longer than a moment. On Linux, a file whose name is taken gets a new name next to the old one. Windows asks what to do.
+
+In a Wayland session, CopyWiz can read the clipboard on GNOME and Cinnamon. KDE Plasma and most others only show it to X11 programs whose window is in front. So Dolphin gets no menu line there, Ctrl+V stays with Nemo, and a menu line that is there from before says that nothing was pasted. Log in to an X11 session to use them.
 
 ### Terminal
 
@@ -130,9 +132,11 @@ For a disposable demo, make a `Photos` folder in an empty directory and place an
 
 CopyWiz preserves supported timestamps and permissions. Windows ACLs, owners and hard-link relationships on Windows, and Unix extended attributes are outside current preservation support. Setuid and setgid bits on files are left out and reported. The native Windows copy path can carry NTFS alternate data streams, subject to destination filesystem support. Sparse files may be written out in full. Review the report when metadata matters.
 
-When you copy into an existing folder, a link that is in the way of a copied file or folder is replaced, so nothing is written outside the destination. The same goes for a file with more than one name (hard link): the copy gets its own file and the other names keep the old contents. Folders that were already there keep their permissions and dates.
+When you copy into an existing folder, a link that is in the way of a copied file or folder is replaced, so nothing is written outside the destination. The same goes for a file with more than one name (hard link): the copy gets its own file and the other names keep the old contents. Folders that were already there keep their permissions and dates. If the destination you name is itself a link to a file, the link stays and the file it leads to is replaced.
 
-A file that replaces another is first written next to it under a temporary name that starts with `.copywiz-`, and moved over it when it is complete. The drive needs room for both, and a crash can leave the temporary file behind. Two files whose names the destination drive cannot tell apart, such as `a.txt` and `A.txt` on many USB sticks, do not replace each other: the second one is reported as an error.
+On a drive without hard links, such as FAT or exFAT, files that are hard links to each other become separate files, and the report says so.
+
+A file that replaces another is first written next to it under a temporary name that starts with `.copywiz-`, and moved over it when it is complete. The drive needs room for both, you need the right to change the folder, and a crash can leave the temporary file behind. Two files whose names the destination drive cannot tell apart, such as `a.txt` and `A.txt` on many USB sticks, do not replace each other: the second one is reported as an error.
 
 ## Research and benchmarks
 

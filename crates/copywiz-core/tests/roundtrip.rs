@@ -354,6 +354,102 @@ mod unix {
     }
 
     #[test]
+    fn a_named_link_stays_and_its_file_is_replaced() {
+        for strategy in [Strategy::Clone, Strategy::OsCopy, Strategy::Buffered, Strategy::Chunked] {
+            let root = tmp(&format!("named-link-{}", strategy.name()));
+            fs::create_dir_all(root.join("real")).unwrap();
+            fs::write(root.join("new"), "new").unwrap();
+            fs::write(root.join("real/file"), "old").unwrap();
+            symlink("real/file", root.join("link")).unwrap();
+            symlink("link", root.join("chain")).unwrap();
+            symlink("real/none", root.join("dangling")).unwrap();
+            symlink("missing/none", root.join("nowhere")).unwrap();
+            symlink("loop", root.join("loop")).unwrap();
+            symlink("new", root.join("back")).unwrap();
+            let opts = Options { force_strategy: Some(strategy), ..Options::default() };
+            let run = |from: &Path, to: &str| copy(from, &root.join(to), &opts);
+            let read = |name: &str| fs::read_to_string(root.join(name)).unwrap();
+
+            // Reading this one at its start fails, for root as well.
+            let mem = Path::new("/proc/self/mem");
+            if mem.exists() && strategy != Strategy::Chunked {
+                assert!(!run(mem, "chain").unwrap().ok());
+                assert_eq!(read("real/file"), "old");
+            }
+            for (to, real) in [("chain", "real/file"), ("dangling", "real/none")] {
+                assert!(run(&root.join("new"), to).unwrap().ok());
+                assert!(!fs::symlink_metadata(root.join(real)).unwrap().is_symlink());
+                assert_eq!(read(real), "new");
+            }
+            assert!(!run(&root.join("new"), "nowhere").unwrap().ok());
+            assert!(!run(&root.join("new"), "loop").unwrap().ok());
+            assert!(run(&root.join("new"), "back").is_err());
+            assert_eq!(read("new"), "new");
+            for (link, to) in [("link", "real/file"), ("chain", "link"), ("dangling", "real/none"), ("nowhere", "missing/none"), ("loop", "loop"), ("back", "new")] {
+                assert_eq!(fs::read_link(root.join(link)).unwrap(), Path::new(to));
+            }
+            assert_eq!(names(&root), ["back", "chain", "dangling", "link", "loop", "new", "nowhere", "real"]);
+            assert_eq!(names(&root.join("real")), ["file", "none"]);
+
+            // Only root can replace the file now. Nobody may damage it.
+            set_mode(&root.join("real"), 0o555);
+            fs::write(root.join("new"), "newer").unwrap();
+            let done = run(&root.join("new"), "link").unwrap().ok();
+            assert_eq!(read("real/file"), if done { "newer" } else { "new" });
+            assert_eq!(names(&root.join("real")), ["file", "none"]);
+            set_mode(&root.join("real"), 0o755);
+            fs::remove_dir_all(&root).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_stop_leaves_a_named_link_and_its_file() {
+        use copywiz_core::Live;
+        let (src, link, _) = big_file("named-link-stop");
+        let real = link.with_file_name("real");
+        symlink("real", &link).unwrap();
+        for strategy in [Strategy::Clone, Strategy::OsCopy, Strategy::Buffered, Strategy::Chunked] {
+            fs::write(&real, "old").unwrap();
+            let live = Arc::new(Live::default());
+            let opts = Options { force_strategy: Some(strategy), live: Some(live.clone()), ..Options::default() };
+            std::thread::scope(|scope| {
+                let copy = scope.spawn(|| copy(&src, &link, &opts).unwrap());
+                while live.bytes().0 == 0 && !copy.is_finished() {
+                    std::hint::spin_loop();
+                }
+                live.stop();
+                // A very fast disk can finish first.
+                assert!(copy.join().unwrap().ok() || fs::read(&real).unwrap() == b"old", "{strategy:?}");
+            });
+            assert_eq!(fs::read_link(&link).unwrap(), Path::new("real"));
+            assert_eq!(names(src.parent().unwrap()), ["big", "copy", "real"]);
+        }
+        cleanup(src.parent().unwrap());
+    }
+
+    #[test]
+    fn a_pipe_or_socket_at_the_destination_is_not_removed() {
+        let root = tmp("special");
+        fs::create_dir_all(root.join("dst")).unwrap();
+        fs::write(root.join("f"), "data").unwrap();
+        let _socket = std::os::unix::net::UnixListener::bind(root.join("dst/f")).unwrap();
+        assert!(!copy(&root.join("f"), &root.join("dst"), &Options::default()).unwrap().ok());
+        assert!(fs::symlink_metadata(root.join("dst/f")).is_ok_and(|m| !m.is_file()));
+
+        let pipe = root.join("pipe");
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        let reader = std::thread::spawn({
+            let pipe = pipe.clone();
+            move || fs::read(pipe).unwrap()
+        });
+        let opts = Options { preserve_times: false, preserve_owner: false, ..Options::default() };
+        assert!(copy(&root.join("f"), &pipe, &opts).unwrap().ok());
+        assert!(!fs::symlink_metadata(&pipe).unwrap().is_file());
+        assert_eq!(reader.join().unwrap(), b"data");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn a_file_in_the_way_of_a_folder_is_left_alone() {
         for pipeline in [false, true] {
             let root = tmp(&format!("in-the-way-{pipeline}"));
@@ -458,17 +554,21 @@ fn a_big_file_reports_its_bytes_while_it_is_copied() {
         let opts = Options { force_strategy: Some(strategy), verify, allow_clone: false, live: Some(live.clone()), ..Options::default() };
         std::thread::scope(|scope| {
             let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
-            while live.files().1 == 0 {
+            // The file is counted a moment before its bytes.
+            while live.files().1 == 0 || live.bytes().1 == 0 {
+                assert!(!copy.is_finished(), "{strategy:?} {verify}");
                 std::thread::yield_now();
             }
-            assert_eq!((live.bytes(), live.files()), ((0, data.len() as u64), (0, 1)));
+            let before = (live.bytes(), live.files());
             let mut parts = std::collections::BTreeSet::new();
+            // A check that fails while the copy waits would wait for it forever.
             live.resume();
             while !copy.is_finished() {
                 parts.insert(live.bytes().0);
                 std::thread::yield_now();
             }
             assert!(copy.join().unwrap().ok(), "{strategy:?} {verify}");
+            assert_eq!(before, ((0, data.len() as u64), (0, 1)));
             // The system copy of macOS moves a file in one go.
             let steps = parts.iter().any(|&bytes| 0 < bytes && bytes < data.len() as u64);
             assert!(steps || cfg!(target_os = "macos"), "{strategy:?} {verify}: {parts:?}");
@@ -491,7 +591,7 @@ fn a_big_file_can_be_stopped_halfway() {
         let opts = Options { force_strategy: Some(strategy), allow_clone: false, live: Some(live.clone()), ..Options::default() };
         std::thread::scope(|scope| {
             let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
-            while live.bytes().0 == 0 {
+            while live.bytes().0 == 0 && !copy.is_finished() {
                 std::thread::yield_now();
             }
             live.stop();
@@ -505,6 +605,34 @@ fn a_big_file_can_be_stopped_halfway() {
             }
         });
         let _ = fs::remove_file(&dst);
+    }
+    cleanup(src.parent().unwrap());
+}
+
+// The system copy follows a large file in steps, and a file can grow between two of them.
+#[test]
+fn a_file_that_grows_during_a_followed_copy_is_copied_whole() {
+    use copywiz_core::{CopyStrategy, Live};
+    use std::io::Write;
+    let (src, dst, _) = big_file("followed");
+    for verify in [false, true] {
+        let live = std::sync::Arc::new(Live::default());
+        let opts = Options { force_strategy: Some(CopyStrategy::OsCopy), verify, live: Some(live.clone()), ..Options::default() };
+        std::thread::scope(|scope| {
+            let copy = scope.spawn(|| copywiz_core::copy(&src, &dst, &opts).unwrap());
+            while live.bytes().0 == 0 && !copy.is_finished() {
+                std::hint::spin_loop();
+            }
+            live.pause();
+            let grown = fs::File::options().append(true).open(&src).and_then(|mut file| file.write_all(b"more"));
+            // A very fast disk can finish first.
+            let halfway = live.bytes().0 < 70_000_000;
+            live.resume();
+            assert!(copy.join().unwrap().ok());
+            // Windows lets nobody write to a file while it copies it (ERROR_SHARING_VIOLATION).
+            assert!(grown.is_ok() || cfg!(windows) && grown.as_ref().unwrap_err().raw_os_error() == Some(32), "{grown:?}");
+            assert!(!halfway || fs::read(&src).unwrap() == fs::read(&dst).unwrap(), "the end is missing");
+        });
     }
     cleanup(src.parent().unwrap());
 }
