@@ -62,7 +62,7 @@ pub fn run(folder: &Path, icon: egui::IconData) -> Result<(), String> {
         centered: true,
         ..Default::default()
     };
-    let window = eframe::run_native(
+    let window = wiz_ui::start::open(
         "CopyWiz",
         options,
         Box::new(|cc| {
@@ -73,7 +73,7 @@ pub fn run(folder: &Path, icon: egui::IconData) -> Result<(), String> {
     if window.is_ok() {
         return Ok(());
     }
-    // There is no window, for example without OpenGL. The end of this program would also end the
+    // There is no window, for example without a screen. The end of this program would also end the
     // copy, so let it finish.
     let result = worker.join().unwrap_or_else(|_| Err(LOST.into()));
     if let Err(why) = &result {
