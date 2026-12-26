@@ -26,3 +26,4 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 $compiler = & "$env:BUILDWIZ/windows/install-compiler.ps1" -Destination "$env:RUNNER_TEMP/copywiz-inno"
 ./packaging/package.ps1 -Version $Version -Target $Target -Platform $System -OutDir dist -Compiler $compiler
 ./packaging/windows/test.ps1 -Version $Version -Platform $System -OutputDir dist
+& "$env:BUILDWIZ/windows/window.ps1" "target/$Target/desktop-dist/copywiz-desktop.exe"
