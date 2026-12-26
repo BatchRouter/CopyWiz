@@ -1,7 +1,7 @@
 CopyWiz desktop font notices
 
-Inter is embedded by wiz-ui from BatchRouter/CoreWiz at revision
-644f46b7a3f4a6aa39bbd5dde27a706d24b1649c. Its license is the original
+Inter is embedded by wiz-ui from BatchRouter/DesignWiz at revision
+6bf59ae36a09668cc73aa186696d4e046837bdf6. Its license is the original
 crates/wiz-ui/fonts/Inter-LICENSE.txt from that revision.
 
 The other font notices are from the fonts directory of the locked
