@@ -68,7 +68,7 @@ fn main() -> Result<(), String> {
             .with_icon(icon()?),
         ..Default::default()
     };
-    eframe::run_native(
+    wiz_ui::start::run(
         "CopyWiz",
         options,
         Box::new(|cc| {
@@ -81,7 +81,6 @@ fn main() -> Result<(), String> {
             }))
         }),
     )
-    .map_err(|error| error.to_string())
 }
 
 fn icon() -> Result<egui::IconData, String> {
