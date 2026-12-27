@@ -14,6 +14,7 @@ mod json;
 mod diskorder;
 pub mod govern;
 mod live;
+mod sync;
 
 use live::Meter;
 use plan::{choose_strategy, fallback, FileFacts, PlanConfig, Strategy};
@@ -29,6 +30,7 @@ use std::time::Instant;
 
 pub use live::Live;
 pub use plan::Strategy as CopyStrategy;
+pub use sync::{sync, SyncChange, SyncSummary};
 
 /// Progress snapshot handed to the optional progress callback after each file.
 #[derive(Debug, Clone, Copy)]
@@ -216,6 +218,8 @@ struct FileJob {
     meta: fs::Metadata,
     /// Position on the source disk (see `diskorder`); 0 when not collected.
     key: u64,
+    /// For a sync: the destination file the plan saw, or none when the name was free.
+    old: Option<fs::Metadata>,
 }
 
 const COUNT_VERIFY_INLINE: usize = 4;
@@ -223,6 +227,9 @@ const COUNT_VERIFY_REOPEN: usize = 5;
 
 struct Shared<'a> {
     opts: &'a Options,
+    /// Set for a sync, to its destination folder: nothing there is removed or followed, and a file
+    /// is only replaced while both sides are still as the plan saw them.
+    additive: Option<PathBuf>,
     /// Copying into a folder that was already there: look at each target before writing it.
     check_dst: bool,
     /// The destination folder was made by this run: nothing in it may be replaced.
@@ -255,7 +262,51 @@ struct Shared<'a> {
     closer: Option<std::sync::mpsc::SyncSender<fs::File>>,
 }
 
-impl Shared<'_> {
+impl<'a> Shared<'a> {
+    /// Nothing done yet, for a destination that may hold anything.
+    fn new(opts: &'a Options, src_medium: medium::Medium, dst_medium: medium::Medium, same_volume: bool) -> Self {
+        Shared {
+            opts,
+            additive: None,
+            check_dst: true,
+            fresh: false,
+            mine: Mutex::default(),
+            unlocked: Mutex::default(),
+            cfg: PlanConfig { allow_clone: opts.allow_clone, verify: opts.verify, chunk_threshold: opts.chunk_threshold },
+            same_volume,
+            src_medium,
+            dst_medium,
+            clone_unsupported: AtomicBool::new(false),
+            files_total: AtomicU64::new(0),
+            bytes_total: AtomicU64::new(0),
+            files_done: AtomicU64::new(0),
+            bytes_done: AtomicU64::new(0),
+            failed: AtomicU64::new(0),
+            retried: AtomicU64::new(0),
+            verified: AtomicU64::new(0),
+            mismatches: AtomicU64::new(0),
+            not_copied: Mutex::default(),
+            counts: Default::default(),
+            dropped: Mutex::default(),
+            errors: Mutex::default(),
+            closer: None,
+        }
+    }
+    /// Give the folders that were opened to replace a file their rights back.
+    fn lock_again(&self) {
+        for (dir, rights) in std::mem::take(&mut *self.unlocked.lock().unwrap()) {
+            if let Err(e) = fs::set_permissions(&dir, rights) {
+                self.error(&dir, "dir-metadata", &e);
+            }
+        }
+    }
+    /// Times and rights of a folder this run made, once everything is in it.
+    fn finish_dir(&self, dir: &Path, src: &fs::Metadata) {
+        if let Err(e) = meta::apply(dir, src, self.opts.preserve_times, self.opts.preserve_permissions) {
+            self.drop_count("dir_metadata_not_applied");
+            self.error(dir, "dir-metadata", &e);
+        }
+    }
     fn close(&self, f: fs::File) {
         match &self.closer {
             Some(tx) => {
@@ -355,7 +406,7 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         }
         // In a folder a link is replaced. One that was named itself stays, and its file is replaced.
         let target = if existed { target } else { behind_links(target) };
-        let job = FileJob { src: src.to_path_buf(), dst: target, size: src_meta.len(), meta: src_meta.clone(), key: 0 };
+        let job = FileJob { src: src.to_path_buf(), dst: target, size: src_meta.len(), meta: src_meta.clone(), key: 0, old: None };
         opts.found(&job);
         scan.files.push(job);
     }
@@ -391,31 +442,12 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
         tx
     });
 
-    let mut shared = Shared {
-        closer,
-        opts,
-        check_dst: if is_dir { !made } else { existed },
-        fresh: made,
-        mine: Mutex::default(),
-        unlocked: Mutex::default(),
-        cfg: PlanConfig { allow_clone: opts.allow_clone, verify: opts.verify, chunk_threshold: opts.chunk_threshold },
-        same_volume: same_volume(src, &volume_probe),
-        src_medium,
-        dst_medium,
-        clone_unsupported: AtomicBool::new(false),
-        files_total: AtomicU64::new(scan.files.len() as u64),
-        bytes_total: AtomicU64::new(scan.files.iter().map(|f| f.size).sum()),
-        files_done: AtomicU64::new(0),
-        bytes_done: AtomicU64::new(0),
-        failed: AtomicU64::new(0),
-        retried: AtomicU64::new(0),
-        verified: AtomicU64::new(0),
-        mismatches: AtomicU64::new(0),
-        not_copied: Mutex::default(),
-        counts: Default::default(),
-        dropped: Mutex::new(BTreeMap::new()),
-        errors: Mutex::new((Vec::new(), 0)),
-    };
+    let mut shared = Shared::new(opts, src_medium, dst_medium, same_volume(src, &volume_probe));
+    shared.closer = closer;
+    shared.check_dst = if is_dir { !made } else { existed };
+    shared.fresh = made;
+    shared.files_total = AtomicU64::new(scan.files.len() as u64);
+    shared.bytes_total = AtomicU64::new(scan.files.iter().map(|f| f.size).sum());
 
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(io::Error::other)?;
     let t_mkdir;
@@ -552,21 +584,12 @@ pub fn copy(src: &Path, dst: &Path, opts: &Options) -> io::Result<Summary> {
     }
     let hardlinks_created = pool.install(|| make_hardlinks(&shared, &scan.hardlinks));
     let symlinks_created = make_symlinks(&shared, &scan.symlinks);
-    for (dir, rights) in std::mem::take(&mut *shared.unlocked.lock().unwrap()) {
-        if let Err(e) = fs::set_permissions(&dir, rights) {
-            shared.error(&dir, "dir-metadata", &e);
-        }
-    }
+    shared.lock_again();
 
     // Directory timestamps last, after every child exists (creating children changes a
     // directory's mtime; setting a child's times does not). Order between folders doesn't matter.
     pool.install(|| {
-        scan.dirs.par_iter().filter(|(d, _)| made_dirs.contains(d)).for_each(|(d, m)| {
-            if let Err(e) = meta::apply(d, m, opts.preserve_times, opts.preserve_permissions) {
-                shared.drop_count("dir_metadata_not_applied");
-                shared.error(d, "dir-metadata", &e);
-            }
-        })
+        scan.dirs.par_iter().filter(|(d, _)| made_dirs.contains(d)).for_each(|(d, m)| shared.finish_dir(d, m))
     });
     if made {
         if let Err(e) = meta::apply(dst, &src_meta, opts.preserve_times, opts.preserve_permissions) {
@@ -793,13 +816,23 @@ fn keep_from_old(sh: &Shared, job: &FileJob, out: &Path, old: &fs::Metadata, str
     }
 }
 
-/// Move the finished copy `new` to `dst`, over the file that may be there.
-fn place(sh: &Shared, new: &Path, dst: &Path) -> io::Result<()> {
+/// Move the finished copy `new` to its name, over the file that may be there.
+fn place(sh: &Shared, job: &FileJob, new: &Path) -> io::Result<()> {
+    let dst = &job.dst;
     // Held over the rename: two names that lead to one place must not both pass the check.
     let mut mine = sh.mine.lock().unwrap();
     let old = fs::symlink_metadata(dst).ok();
     if old.is_some() && name_id(dst).is_some_and(|id| mine.contains(&id)) {
         return Err(taken_error());
+    }
+    if let Some(root) = &sh.additive {
+        as_planned(root, job, new)?;
+        // The name was free: take it only if it still is.
+        if job.old.is_none() {
+            take_free_name(new, dst)?;
+            mine.extend(name_id(dst));
+            return Ok(());
+        }
     }
     // A file that could not be written over is not replaced either.
     let old = old.filter(fs::Metadata::is_file).map(|m| m.permissions());
@@ -828,6 +861,59 @@ fn place(sh: &Shared, new: &Path, dst: &Path) -> io::Result<()> {
     placed
 }
 
+/// Refuse to write `dst` of a sync when a link or something that is not a file or folder is now
+/// in the way, anywhere from the destination folder down.
+fn nothing_in_the_way(root: &Path, dst: &Path) -> io::Result<()> {
+    for path in dst.ancestors().take_while(|p| p.starts_with(root)) {
+        let Some(meta) = look(path)? else { continue };
+        let fits = if path == dst { meta.is_file() } else { meta.is_dir() };
+        if !fits {
+            return Err(io::Error::other("the destination changed during the sync: a link, folder or special file is in the way"));
+        }
+    }
+    Ok(())
+}
+
+/// What has the name `path`, if anything. A link stays a link; a volume mounted as a folder is
+/// that folder, as for a copy.
+fn look(path: &Path) -> io::Result<Option<fs::Metadata>> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_symlink() && !is_link(path, &meta) => fs::metadata(path).map(Some),
+        Ok(meta) => Ok(Some(meta)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Give the finished copy `new` the name `dst` only while nothing has it.
+fn take_free_name(new: &Path, dst: &Path) -> io::Result<()> {
+    // Also for disks that have no single step for it, such as some network and FUSE mounts.
+    #[cfg(unix)]
+    let taken = wiz_base::save::persist_new(tempfile::TempPath::try_from_path(new)?, dst);
+    // `persist_new` would drop the read-only and hidden attributes of the copy on Windows.
+    #[cfg(not(unix))]
+    let taken = wiz_base::save::rename_new(new, dst);
+    taken.map_err(|e| match e.kind() {
+        io::ErrorKind::AlreadyExists => io::Error::new(e.kind(), "a file appeared under this name during the sync"),
+        _ => e,
+    })
+}
+
+/// What a sync checks just before the staged copy takes its name.
+fn as_planned(root: &Path, job: &FileJob, new: &Path) -> io::Result<()> {
+    nothing_in_the_way(root, &job.dst)?;
+    let same = |path: &Path, planned: &fs::Metadata| {
+        fs::symlink_metadata(path).is_ok_and(|now| now.is_file() && now.len() == planned.len() && now.modified().ok() == planned.modified().ok())
+    };
+    if !same(&job.src, &job.meta) || fs::metadata(new)?.len() != job.size {
+        return Err(io::Error::other("the source changed during the sync"));
+    }
+    if job.old.as_ref().is_some_and(|old| !same(&job.dst, old)) {
+        return Err(io::Error::other("the destination file changed during the sync"));
+    }
+    Ok(())
+}
+
 fn taken_error() -> io::Error {
     io::Error::new(
         io::ErrorKind::AlreadyExists,
@@ -836,7 +922,9 @@ fn taken_error() -> io::Error {
 }
 
 fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static str, io::Error)> {
-    if sh.check_dst {
+    if let Some(root) = &sh.additive {
+        nothing_in_the_way(root, &job.dst).map_err(|e| ("prepare", e))?;
+    } else if sh.check_dst {
         clear_target(job).map_err(|e| ("prepare", e))?;
     }
     // What the finished copy replaces. A folder made by this run had nothing in it.
@@ -966,7 +1054,7 @@ fn copy_one(sh: &Shared, job: &FileJob, meter: &Meter) -> Result<(), (&'static s
         sh.drop_count("owner_not_preserved");
     }
     if way == Way::Beside {
-        if let Err(e) = place(sh, &out, &job.dst) {
+        if let Err(e) = place(sh, job, &out) {
             discard(&out);
             return Err(("replace", e));
         }
@@ -1216,7 +1304,7 @@ fn scan_tree(
                 if meta.nlink() > 1 {
                     let key = (meta.dev(), meta.ino());
                     if let Some(first) = seen_inodes.get(&key) {
-                        let job = FileJob { src: entry.path().to_path_buf(), dst: target, size: meta.len(), meta, key: 0 };
+                        let job = FileJob { src: entry.path().to_path_buf(), dst: target, size: meta.len(), meta, key: 0, old: None };
                         scan.hardlinks.push((first.clone(), job));
                         continue;
                     }
@@ -1230,7 +1318,7 @@ fn scan_tree(
             } else {
                 inode(&meta)
             };
-            let job = FileJob { src: entry.path().to_path_buf(), dst: target, size: meta.len(), meta, key };
+            let job = FileJob { src: entry.path().to_path_buf(), dst: target, size: meta.len(), meta, key, old: None };
             opts.found(&job);
             if streaming {
                 sink(job);
@@ -1320,7 +1408,7 @@ fn check_folders(src: &Path, dst: &Path) -> io::Result<()> {
     let nearest = full.ancestors().find(|p| p.exists()).unwrap_or(&full);
     let (from, to) = (real(src)?, real(nearest)?);
     // Compare identities too: one folder can have several paths (bind mounts, mapped drives).
-    if to.starts_with(&from) || to.ancestors().any(|p| same_file(p, &from)) {
+    if inside(&to, &from) {
         return refuse("the destination is the source folder or lies inside it");
     }
     // Copying `d/sub` onto `d` writes to `d/sub` if the source has a `sub` of its own.
@@ -1333,6 +1421,11 @@ fn check_folders(src: &Path, dst: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether `path` is `folder` or lies in it, under this or any other of its names.
+fn inside(path: &Path, folder: &Path) -> bool {
+    path.starts_with(folder) || path.ancestors().any(|p| same_file(p, folder))
 }
 
 /// `path` without links. Some Windows drivers (RAM disks) can't resolve one; make it absolute at least.
@@ -1348,12 +1441,14 @@ fn same_file(a: &Path, b: &Path) -> bool {
 struct Identity {
     /// Volume and file number.
     id: (u64, u64),
+    /// How many names the file has.
+    links: u64,
 }
 
 #[cfg(unix)]
 fn identity(path: &Path) -> Option<Identity> {
     use std::os::unix::fs::MetadataExt;
-    fs::metadata(path).ok().map(|m| Identity { id: (m.dev(), m.ino()) })
+    fs::metadata(path).ok().map(|m| Identity { id: (m.dev(), m.ino()), links: m.nlink() })
 }
 
 /// Volume and file number of what has this name, also when that is a link.
@@ -1391,7 +1486,7 @@ fn open_identity(path: &Path, flags: u32) -> Option<Identity> {
     }
     let number = u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow);
     // Some network filesystems have no file numbers and report 0 for every file.
-    (number != 0).then_some(Identity { id: (u64::from(info.dwVolumeSerialNumber), number) })
+    (number != 0).then_some(Identity { id: (u64::from(info.dwVolumeSerialNumber), number), links: u64::from(info.nNumberOfLinks) })
 }
 
 #[cfg(unix)]

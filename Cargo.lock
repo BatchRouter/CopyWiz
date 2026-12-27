@@ -624,6 +624,8 @@ name = "copywiz-cli"
 version = "0.5.6"
 dependencies = [
  "copywiz-core",
+ "serde_json",
+ "tempfile",
  "winresource",
  "wiz-base",
 ]
@@ -636,8 +638,10 @@ dependencies = [
  "rayon",
  "reflink-copy",
  "rustix 1.1.6",
+ "tempfile",
  "walkdir",
  "windows-sys 0.61.2",
+ "wiz-base",
 ]
 
 [[package]]
