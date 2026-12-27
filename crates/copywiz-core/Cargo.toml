@@ -7,13 +7,20 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-rust-version.workspace = true
+# wiz-base needs it, as the other programs here do.
+rust-version = "1.92"
 
 [dependencies]
 rayon.workspace = true
 walkdir.workspace = true
 blake3.workspace = true
 reflink-copy.workspace = true
+# Moving a new file to its name without replacing one that appeared meanwhile.
+wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "bf703bc76b1582bc51911875769af5852b671fde", default-features = false }
+
+# For wiz-base's way to take a free name.
+[target.'cfg(unix)'.dependencies]
+tempfile = { version = "3", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["fs"] }
@@ -33,3 +40,4 @@ pure-blake3 = ["blake3/pure"]
 
 [dev-dependencies]
 walkdir.workspace = true
+tempfile = { version = "3", default-features = false }
