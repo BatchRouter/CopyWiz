@@ -186,7 +186,9 @@ fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> 
         }
     }
     Ok(if s.ok() { ExitCode::SUCCESS } else { ExitCode::from(1) })
-}#[cfg(test)]
+}
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn control_characters_are_escaped() {
