@@ -191,7 +191,7 @@ Read the four development reports and their cited papers in the [CopyWiz researc
 
 <a id="build"></a>
 
-Install stable Rust with Cargo and your platform's native linker. On Windows this is the MSVC C++ build toolchain. On macOS run `xcode-select --install` if Command Line Tools are missing. On Debian or Ubuntu install `build-essential`. CopyWiz declares Rust 1.80 and BuildWiz pins the version for the releases. [Rust installation](https://rustup.rs)
+Install stable Rust with Cargo and your platform's native linker. On Windows this is the MSVC C++ build toolchain. On macOS run `xcode-select --install` if Command Line Tools are missing. On Debian or Ubuntu install `build-essential`. The engine and the C library declare Rust 1.80, the programs 1.92, and BuildWiz pins the version for the releases. [Rust installation](https://rustup.rs)
 
 ```sh
 git clone https://github.com/BatchRouter/CopyWiz.git
