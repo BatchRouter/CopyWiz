@@ -4,13 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17130e">
+  <meta name="color-scheme" content="dark">
   <meta name="author" content="BatchRouter">
   <link rel="icon" type="image/svg+xml" href="assets/copywiz.svg">
   <link rel="stylesheet" href="assets/site.css">
   <!-- wiz:assets -->
-  <link rel="stylesheet" href="./assets/wiz-shell.css">
-  <link rel="stylesheet" href="./assets/wiz-analytics.css">
-  <script defer src="./assets/wiz-analytics.js" data-measurement-id="G-6HKJ3SD5HG"></script>
   <!-- /wiz:assets -->
   <!-- wiz:seo -->
   <title>CopyWiz | Copy Files and Verify Transfers</title>
@@ -44,6 +42,7 @@
       "url": "https://batchrouter.com/"
     },
     "name": "CopyWiz",
+    "softwareVersion": "0.5.6",
     "image": "https://batchrouter.github.io/CopyWiz/assets/social-card.png",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": [
@@ -61,43 +60,21 @@
 </head>
 <body>
   <!-- wiz:header -->
-  <header class="wiz-chrome wiz-header" data-wiz-product="copywiz">
-    <a class="wiz-skip" href="#main">Skip to content</a>
-    <nav class="wiz-frame wiz-nav" aria-label="Main navigation">
-      <a class="wiz-brand" href="./">
-        <img src="./assets/copywiz.svg" width="32" height="32" alt="">
-        <span>CopyWiz</span>
-      </a>
-      <div class="wiz-nav-links">
-        <a href="https://batchrouter.github.io/StartWiz/#downloads"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" data-wiz-nav-icon="windows-tools" aria-hidden="true" focusable="false" style="flex:none;margin-inline-end:.375rem;vertical-align:middle" viewBox="0 0 32 32"><path d="M10 10V7Q10 5 12 5H20Q22 5 22 7V10" fill="none" stroke="#839DBD" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="9" width="28" height="19" rx="4" fill="#D63F56"/><rect x="2" y="9" width="28" height="10" rx="3" fill="#FA645B"/><rect x="7" y="16" width="5" height="6" rx="1.5" fill="#FFE375"/><rect x="20" y="16" width="5" height="6" rx="1.5" fill="#FFE375"/></svg>Wiz tools</a>
-        <a href="https://batchrouter.github.io/DocWiz/copywiz/"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" data-wiz-nav-icon="file-document" aria-hidden="true" focusable="false" style="flex:none;margin-inline-end:.375rem;vertical-align:middle" viewBox="0 0 32 32"><path fill="#213960" d="M8 3h12l7 7v16a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"/><path fill="#427AED" d="M8 3h12l7 7v14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"/><path fill="#73C6FF" d="M20 3l7 7h-5a2 2 0 0 1-2-2Z"/><rect x="8" y="12" width="16" height="12.5" rx="2" fill="#F7FBFF"/><rect x="11" y="15" width="10" height="1.7" rx="0.85" fill="#427AED"/><rect x="11" y="18.5" width="6" height="1.7" rx="0.85" fill="#427AED"/><rect x="11" y="22" width="8" height="1.4" rx="0.7" fill="#C0D4E9"/></svg>Docs</a>
-        <a href="https://github.com/BatchRouter/CopyWiz"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" data-wiz-nav-icon="file-code" aria-hidden="true" focusable="false" style="flex:none;margin-inline-end:.375rem;vertical-align:middle" viewBox="0 0 32 32"><path fill="#839DBD" d="M8 3h12l7 7v16a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"/><path fill="#335581" d="M8 3h12l7 7v14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"/><path fill="#73C6FF" d="M20 3l7 7h-5a2 2 0 0 1-2-2Z"/><path d="m12 14-4 4 4 4m8-8 4 4-4 4m-2.5-9-3 10" fill="none" stroke="#6BE4BD" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>GitHub</a>
-        <a class="wiz-action" href="#download"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" data-wiz-nav-icon="file-installer" aria-hidden="true" focusable="false" style="flex:none;margin-inline-end:.375rem;vertical-align:middle" viewBox="0 0 32 32"><path fill="#F78943" d="M8 3h12l7 7v16a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"/><path fill="#FFF3D6" d="M8 3h12l7 7v14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"/><path fill="#FFE375" d="M20 3l7 7h-5a2 2 0 0 1-2-2Z"/><path fill="#FFE375" d="m7.4 19 8.6-4 8.6 4-8.6 4Z"/><path fill="#F78943" d="m7.4 19 8.6 4v6l-8.6-4Zm8.6 4 8.6-4v6l-8.6 4Z"/><polygon points="16,23 24.6,19 24.6,25 16,29" fill="#FA645B"/><path d="M16 10v9m-3-3 3 3 3-3" fill="none" stroke="#213960" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Install</a>
-      </div>
-    </nav>
-  </header>
   <!-- /wiz:header -->
 
   <main id="main" tabindex="-1">
-    <nav class="shell product-nav" aria-label="On this page">
-      <a href="#desktop">Quick start</a>
-      <a href="#how-it-works">How it works</a>
-      <a href="#race">Benchmarks</a>
-      <a href="research.html">Research and methods</a>
-    </nav>
-
     <section class="hero shell" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <h1 id="hero-title">Copy your files. <em>Verify what arrived.</em></h1>
+        <h1 id="hero-title">Copy files and verify what arrived</h1>
         <p class="hero-description">CopyWiz adapts file and folder transfers to your storage. Ask it to check the copied bytes and read the report to see what the destination kept.</p>
         <div class="ewz-panel">
-          <a class="button ewz-download" href="https://github.com/BatchRouter/StartWiz/releases/latest/download/StartWiz-Setup.ewz">Download universal installer <span class="ewz-extension">.ewz</span></a>
-          <p class="ewz-platforms">Windows x64 and ARM64 · macOS Intel and Apple Silicon · Linux x64 and ARM64</p>
-          <p>Open the file with <a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a>. In StartWiz, tick CopyWiz and choose Install. You can also use a native download below.</p>
-          <p><a href="https://github.com/BatchRouter/StartWiz/releases/latest/download/SHA256SUMS">Installer SHA-256 checksums</a></p>
+          <a class="button ewz-download" href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/CopyWiz-Setup.ewz">Download universal installer <span class="ewz-extension">.ewz</span></a>
+          <p class="ewz-platforms">Windows, macOS and Linux, on x64 and ARM64</p>
+          <p>Open the file with <a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a>.</p>
+          <p><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/SHA256SUMS">Installer SHA-256 checksums</a></p>
+          <p>Version 0.5.6</p>
         </div>
-        <div class="hero-actions"><a class="ewz-alternative" href="#download">Native installers</a><a href="#desktop">Desktop quick start</a></div>
-        <p class="platform-note">Desktop, command line and C library</p>
+        <div class="hero-actions"><a class="ewz-alternative" href="#download">Native installers</a><a href="#desktop">Quick start</a></div>
       </div>
 
       <figure class="transfer-demo">
@@ -117,8 +94,8 @@
 
     <section class="terminal-section" id="desktop" aria-labelledby="desktop-title">
       <div class="terminal-layout shell">
-        <div><h2 class="desktop-title" id="desktop-title"><img src="assets/desktop-tower.svg" width="38" height="38" alt="">Copy from the desktop</h2><p>Choose a file or folder and an existing destination folder. Give the copy a new name if needed. Enable BLAKE3 verification in Copy options and check the report when it finishes.</p><p>The desktop creates a new file or folder at the destination. It leaves existing items intact.</p><a href="https://batchrouter.github.io/DocWiz/copywiz/">Read the CopyWiz guide</a></div>
-        <div class="terminal-panel"><p id="desktop-example-label">After installation</p><pre tabindex="0" role="region" aria-labelledby="desktop-example-label"><code>cwz desktop</code></pre></div>
+        <div><h2 class="desktop-title" id="desktop-title"><img src="assets/desktop-tower.svg" width="38" height="38" alt="">Copy from the desktop</h2><p>Run <code>cwz desktop</code> or open CopyWiz from your apps. Choose a file or folder and an existing destination folder. Give the copy a new name if needed. Enable BLAKE3 verification in Copy options and check the report when it finishes.</p><p>The desktop creates a new file or folder at the destination. It leaves existing items intact.</p><a href="https://batchrouter.github.io/DocWiz/copywiz/">Read the CopyWiz guide</a></div>
+        <figure><a href="assets/app-preview.png" aria-label="View the full CopyWiz desktop screenshot"><img src="assets/app-preview.png" width="780" height="640" alt="CopyWiz after copying a folder of six files, with every file verified" loading="lazy" style="display:block;width:100%;height:auto;border-radius:.6rem"></a><figcaption style="margin-top:.6rem">Six files copied and verified. <a href="assets/app-preview.png">View full size</a></figcaption></figure>
       </div>
     </section>
 
@@ -170,107 +147,64 @@ cwz --help</code></pre></div>
     <section class="download-section" id="download" aria-labelledby="download-title">
       <div class="shell">
         <div class="download-heading"><h2 id="download-title">Install CopyWiz</h2><p>Install for your system and run <code>cwz desktop</code> in a new terminal. Native packages and portable archives also include the C library and header.</p></div>
-        <div class="ewz-panel">
-          <a class="button ewz-download" href="https://github.com/BatchRouter/StartWiz/releases/latest/download/StartWiz-Setup.ewz">Download universal installer <span class="ewz-extension">.ewz</span></a>
-          <p class="ewz-platforms">Windows x64 and ARM64 · macOS Intel and Apple Silicon · Linux x64 and ARM64</p>
-          <p>Open the file with <a href="https://batchrouter.github.io/ExeWiz/">ExeWiz</a>. In StartWiz, tick CopyWiz and choose Install. You can also open <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/CopyWiz-Setup.ewz">CopyWiz-Setup.ewz</a>, which installs only CopyWiz, or use a native download below.</p>
-          <p><a href="https://github.com/BatchRouter/StartWiz/releases/latest/download/SHA256SUMS">Installer SHA-256 checksums</a></p>
-        </div>
-        <div class="command-grid">
-          <div class="terminal-panel"><p id="install-windows-label">Windows · PowerShell 5.1+</p><pre tabindex="0" role="region" aria-labelledby="install-windows-label"><code>irm https://batchrouter.github.io/CopyWiz/install.ps1 | iex</code></pre></div>
-          <div class="terminal-panel"><p id="install-unix-label">macOS and Linux · Terminal</p><pre tabindex="0" role="region" aria-labelledby="install-unix-label"><code>curl -fsSL https://batchrouter.github.io/CopyWiz/install.sh | sh</code></pre></div>
-        </div>
         <div class="download-grid">
           <article class="download-card">
             <h3>Windows</h3>
-            <p>Use PowerShell 5.1 or later for the one-line install. Setup updates your user PATH. The ZIP runs from its extracted folder.</p>
-            <a class="download-primary" href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64-setup.exe">Setup x64 <small>EXE</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64-setup.exe">Setup arm64 <small>EXE</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64.zip">Portable x64 <small>ZIP</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64.zip">Portable arm64 <small>ZIP</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/install.ps1">PowerShell installer <small>PS1</small></a>
-            <a href="https://batchrouter.github.io/StartWiz/#product-copy">Scoop instructions on StartWiz</a>
+            <p>Run in PowerShell 5.1 or later. The script adds CopyWiz to your user PATH.</p>
+            <pre data-wiz-copy tabindex="0"><code>irm https://github.com/BatchRouter/CopyWiz/releases/latest/download/install.ps1 | iex</code></pre>
+            <p>With <a href="https://scoop.sh/">Scoop</a> instead:</p>
+            <pre data-wiz-copy tabindex="0"><code>scoop install https://raw.githubusercontent.com/BatchRouter/StartWiz/main/bucket/copywiz.json</code></pre>
           </article>
           <article class="download-card">
-            <h3>macOS</h3>
-            <p>Requires macOS 11 or later. Open the disk image to run CopyWiz.pkg, or use the shell installer with curl. Universal builds cover Apple Silicon and Intel.</p>
-            <a class="download-primary" href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.dmg">Universal <small>DMG</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.dmg">Apple Silicon <small>DMG</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.dmg">Intel <small>DMG</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.pkg">Universal <small>PKG</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.pkg">Apple Silicon <small>PKG</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.pkg">Intel <small>PKG</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz">Universal <small>TAR.GZ</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.tar.gz">Apple Silicon <small>TAR.GZ</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.tar.gz">Intel <small>TAR.GZ</small></a>
-          </article>
-          <article class="download-card">
-            <h3>Linux</h3>
-            <p>The shell install needs curl, tar, install and sha256sum or shasum. It places both commands in <code>~/.local/bin</code> on macOS and Linux. DEB and RPM packages are available for the matching architecture.</p>
-            <a class="download-primary" href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.deb">Debian and Ubuntu x64 <small>DEB</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm">Fedora x64 <small>RPM</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.AppImage">Portable app x64 <small>APPIMAGE</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz">Portable x64 <small>TAR.GZ</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb">Debian and Ubuntu arm64 <small>DEB</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.rpm">Fedora arm64 <small>RPM</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.AppImage">Portable app arm64 <small>APPIMAGE</small></a>
-            <a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz">Portable arm64 <small>TAR.GZ</small></a>
+            <h3>macOS and Linux</h3>
+            <p>Run in a terminal with curl, tar, install and <code>sha256sum</code> or <code>shasum</code>. The commands go into <code>~/.local/bin</code>. macOS 11 or later.</p>
+            <pre data-wiz-copy tabindex="0"><code>curl -fsSL https://github.com/BatchRouter/CopyWiz/releases/latest/download/install.sh | sh</code></pre>
           </article>
         </div>
+        <p class="install-after">Check it with <code>cwz --version</code>. The files are not signed by Microsoft or Apple, so Windows and macOS may warn when you open them.</p>
+        <h3 class="files-title">Installers</h3>
+        <ul class="file-list" role="list">
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/CopyWiz-Setup.ewz">CopyWiz-Setup.ewz for every system, with ExeWiz</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64-setup.exe">Windows x64 setup</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64-setup.exe">Windows ARM64 setup</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.dmg">macOS universal disk image</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.dmg">macOS Apple silicon disk image</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.dmg">macOS Intel disk image</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.pkg">macOS universal package</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.pkg">macOS Apple silicon package</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.pkg">macOS Intel package</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.deb">Linux x64 DEB</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.rpm">Linux x64 RPM</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.deb">Linux ARM64 DEB</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.rpm">Linux ARM64 RPM</a></li>
+        </ul>
+        <h3 class="files-title">Portable files</h3>
+        <ul class="file-list" role="list">
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-x64.zip">Windows x64 ZIP</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-windows-arm64.zip">Windows ARM64 ZIP</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-universal.tar.gz">macOS universal tar.gz</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-apple-silicon.tar.gz">macOS Apple silicon tar.gz</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-macos-intel.tar.gz">macOS Intel tar.gz</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.AppImage">Linux x64 AppImage</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.AppImage">Linux ARM64 AppImage</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-x64.tar.gz">Linux x64 tar.gz</a></li>
+          <li><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/copywiz-linux-arm64.tar.gz">Linux ARM64 tar.gz</a></li>
+        </ul>
         <div class="release-links"><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/install.sh">Shell installer for macOS and Linux</a><a href="https://github.com/BatchRouter/CopyWiz/releases/latest">Release notes</a><a href="https://github.com/BatchRouter/CopyWiz/releases/latest/download/SHA256SUMS">SHA-256 checksums</a><a href="https://github.com/BatchRouter/CopyWiz#install">Setup instructions</a><a href="https://github.com/BatchRouter/CopyWiz#build-from-source">Build from source</a></div>
       </div>
     </section>
 
     <aside class="companion shell" aria-labelledby="companion-title">
-      <div>
-        <h2 id="companion-title">The Wiz family</h2>
-        <p>Find a source folder with <a href="https://batchrouter.github.io/SearchWiz/">SearchWiz</a>, understand its size with <a href="https://batchrouter.github.io/SpaceWiz/">SpaceWiz</a>, archive it with <a href="https://batchrouter.github.io/ZipWiz/">ZipWiz</a> or use the tools from a local client with <a href="https://batchrouter.github.io/McpWiz/">McpWiz</a>.</p>
-        <p>Browse installers in <a href="https://batchrouter.github.io/StartWiz/">StartWiz</a> and find shared code and research in <a href="https://batchrouter.github.io/CoreWiz/">CoreWiz</a>.</p>
-      </div>
+      <h2 id="companion-title">Goes well with</h2>
+      <ul class="goes-list" role="list">
+        <li><a href="https://batchrouter.github.io/SearchWiz/">SearchWiz</a><p>Find a file or folder by name, with an index that stays on your computer.</p></li>
+        <li><a href="https://batchrouter.github.io/SpaceWiz/">SpaceWiz</a><p>See what filled your disk and follow the biggest blocks down to the files.</p></li>
+        <li><a href="https://batchrouter.github.io/HashWiz/">HashWiz</a><p>Check that files are complete and find files with the same content.</p></li>
+      </ul>
     </aside>
   </main>
 
   <!-- wiz:footer -->
-  <footer class="wiz-chrome wiz-footer" data-wiz-product="copywiz">
-    <div class="wiz-frame wiz-footer-inner">
-      <div class="wiz-footer-identity">
-        <a class="wiz-footer-home" href="https://batchrouter.github.io/StartWiz/#downloads">Wiz tools</a>
-        <p>Made by <a href="https://batchrouter.com">BatchRouter</a></p>
-      </div>
-      <div class="wiz-footer-nav">
-        <nav aria-label="Wiz projects">
-          <ul class="wiz-footer-list" role="list">
-            <li><a href="https://batchrouter.github.io/StartWiz/">StartWiz</a></li>
-            <li><a href="https://batchrouter.github.io/SpaceWiz/">SpaceWiz</a></li>
-            <li><a href="https://batchrouter.github.io/SearchWiz/">SearchWiz</a></li>
-            <li><a href="https://batchrouter.github.io/CopyWiz/" aria-current="page">CopyWiz</a></li>
-            <li><a href="https://batchrouter.github.io/ZipWiz/">ZipWiz</a></li>
-            <li><a href="https://batchrouter.github.io/McpWiz/">McpWiz</a></li>
-            <li><a href="https://batchrouter.github.io/CoreWiz/">CoreWiz</a></li>
-            <li><a href="https://batchrouter.github.io/DiskWiz/">DiskWiz</a></li>
-            <li><a href="https://batchrouter.github.io/ApiWiz/">ApiWiz</a></li>
-            <li><a href="https://batchrouter.github.io/GrepWiz/">GrepWiz</a></li>
-            <li><a href="https://batchrouter.github.io/HashWiz/">HashWiz</a></li>
-            <li><a href="https://batchrouter.github.io/WatchWiz/">WatchWiz</a></li>
-            <li><a href="https://batchrouter.github.io/BenchWiz/">BenchWiz</a></li>
-            <li><a href="https://batchrouter.github.io/DocWiz/">DocWiz</a></li>
-            <li><a href="https://batchrouter.github.io/ShellWiz/">ShellWiz</a></li>
-            <li><a href="https://batchrouter.github.io/FileWiz/">FileWiz</a></li>
-            <li><a href="https://batchrouter.github.io/KeyWiz/">KeyWiz</a></li>
-            <li><a href="https://batchrouter.github.io/DesignWiz/">DesignWiz</a></li>
-          </ul>
-        </nav>
-        <nav class="wiz-project-links" aria-label="Project links">
-          <ul class="wiz-footer-list" role="list">
-            <li><a href="https://github.com/BatchRouter/CopyWiz">Source</a></li>
-            <li><a href="https://github.com/BatchRouter/CopyWiz/issues">Report an issue</a></li>
-            <li><a href="https://github.com/BatchRouter/CopyWiz/blob/main/LICENSE-APACHE">License</a></li>
-            <li><a href="./sitemap.xml">Sitemap</a></li>
-          </ul>
-        </nav>
-      </div>
-    </div>
-  </footer>
   <!-- /wiz:footer -->
   <script src="assets/site.js"></script>
 </body>

@@ -6,6 +6,7 @@ publisher = "BatchRouter <hello@batchrouter.com>"
 publisher-url = "https://batchrouter.com"
 commands = ["cwz", "copywiz"]
 window = "copywiz-desktop"
+git-libraries = ["BatchRouter/CoreWiz", "BatchRouter/DesignWiz", "BatchRouter/FileWiz"]
 summary = "Copy files and folders and verify the result"
 description = """
 CopyWiz picks the quickest way to move every file, checks every byte with
@@ -24,3 +25,10 @@ universal = [
     "bash packaging/test-unix.sh {version} macos-universal dist --native",
 ]
 files = ["copywiz-macos-universal.tar.gz"]
+
+# The website serves install.sh and install.ps1, which BuildWiz makes.
+[install]
+website = true
+portable = true
+macos = "universal"
+optional = ["copywiz-desktop"] # The first releases have only the terminal commands.
