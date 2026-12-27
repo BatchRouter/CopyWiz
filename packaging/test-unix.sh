@@ -51,25 +51,26 @@ cp "$dist/$archive" "$work/assets/$asset"
 ) > "$work/assets/SHA256SUMS"
 
 # Run the published script against this job's packages, including the pinned-version URL.
+installer=${APP_INSTALL_SH:?Set APP_INSTALL_SH to install.sh, made with: python BuildWiz/scripts/app.py scripts target/scripts}
 cat > "$work/mock/curl" <<'SH'
 #!/bin/sh
 set -eu
 while [ "$#" -gt 3 ]; do shift; done
-case "$1" in
+[ "$1" = --output ]
+case "$3" in
     "https://github.com/BatchRouter/CopyWiz/releases/download/v$COPYWIZ_TEST_VERSION/"*) ;;
     *) exit 1 ;;
 esac
-[ "$2" = -o ]
-cp "$COPYWIZ_TEST_ASSETS/${1##*/}" "$3"
+cp "$COPYWIZ_TEST_ASSETS/${3##*/}" "$2"
 SH
 chmod +x "$work/mock/curl"
 export COPYWIZ_TEST_ASSETS="$work/assets" COPYWIZ_TEST_VERSION="$version"
-HOME="$work/home" PATH="$work/mock:$PATH" sh "$root/install.sh" --version "v$version"
+HOME="$work/home" PATH="$work/mock:$PATH" sh "$installer" --version "v$version"
 check_commands "$work/home/.local/bin"
 cmp "$root/LICENSE-APACHE" "$work/home/.local/share/doc/copywiz/LICENSE-APACHE"
 diff -qr "$root/packaging/notices" "$work/home/.local/share/doc/copywiz/notices"
 printf '\ncorrupt\n' >> "$work/assets/$asset"
-if HOME="$work/home" PATH="$work/mock:$PATH" sh "$root/install.sh" --version "v$version"; then
+if HOME="$work/home" PATH="$work/mock:$PATH" sh "$installer" --version "v$version"; then
     printf 'The shell installer accepted a corrupted archive.\n' >&2
     exit 1
 fi

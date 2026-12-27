@@ -73,6 +73,8 @@ try {
     Assert-CopyWiz $portable
 
     # Serve this job's archive from a temporary fixture to exercise the published script.
+    $installer = $env:APP_INSTALL_PS1
+    if (-not $installer) { throw 'Set APP_INSTALL_PS1 to install.ps1, made with: python BuildWiz/scripts/app.py scripts target/scripts' }
     $fixtureManifest = Join-Path $scratch.FullName 'SHA256SUMS'
     $fixtureZip = $zip
     $fixtureBase = "https://github.com/BatchRouter/CopyWiz/releases/download/v$Version"
@@ -87,14 +89,14 @@ try {
         }
     }
     $scriptInstall = Join-Path $scratch.FullName 'script install'
-    & (Join-Path $root 'install.ps1') -Version "v$Version" -InstallDir $scriptInstall -NoPathUpdate
+    & $installer -Version "v$Version" -InstallDir $scriptInstall -NoPathUpdate
     Assert-CopyWiz $scriptInstall
     ('0' * 64) + "  $archive" | Set-Content -LiteralPath $fixtureManifest -Encoding ascii
     try {
-        & (Join-Path $root 'install.ps1') -Version "v$Version" -InstallDir $scriptInstall -NoPathUpdate
+        & $installer -Version "v$Version" -InstallDir $scriptInstall -NoPathUpdate
         throw 'The PowerShell installer accepted a bad checksum.'
     } catch {
-        if ($_.Exception.Message -ne 'The CopyWiz download failed SHA-256 verification.') { throw }
+        if ($_.Exception.Message -notlike "Checksum mismatch for $archive.*") { throw }
     }
     Assert-CopyWiz $scriptInstall
     if ($PortableOnly) { return }
@@ -111,7 +113,7 @@ try {
     try {
         $environment.SetValue('Path', '%USERPROFILE%\copywiz-test', [Microsoft.Win32.RegistryValueKind]::ExpandString)
         foreach ($attempt in 1, 2) {
-            & (Join-Path $root 'install.ps1') -Version "v$Version" -InstallDir $scriptInstall
+            & $installer -Version "v$Version" -InstallDir $scriptInstall
             $path = Get-RawUserPath
             if ($path.Value -cnotmatch '^%USERPROFILE%\\copywiz-test;[^;]+\\script install$' -or $path.Kind -ne 'ExpandString') {
                 throw 'The PowerShell installer must add one entry without expanding variables in the user PATH.'
