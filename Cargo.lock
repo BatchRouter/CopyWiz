@@ -625,6 +625,7 @@ version = "0.5.6"
 dependencies = [
  "copywiz-core",
  "winresource",
+ "wiz-base",
 ]
 
 [[package]]
@@ -646,12 +647,12 @@ dependencies = [
  "copywiz-core",
  "eframe",
  "filewiz",
- "libc",
  "rfd",
  "same-file",
  "tempfile",
  "windows-sys 0.61.2",
  "winresource",
+ "wiz-base",
  "wiz-ui",
  "x11rb",
 ]
@@ -1089,13 +1090,12 @@ dependencies = [
 [[package]]
 name = "filewiz"
 version = "0.2.0"
-source = "git+https://github.com/BatchRouter/FileWiz.git?rev=a35048a892bd754e07cf804880c029f668e96951#a35048a892bd754e07cf804880c029f668e96951"
+source = "git+https://github.com/BatchRouter/FileWiz.git?rev=baebd75e74e2b3995d4d4e4cb224e5c46f1f7710#baebd75e74e2b3995d4d4e4cb224e5c46f1f7710"
 dependencies = [
  "copywiz-core",
  "eframe",
  "image",
  "libc",
- "png 0.18.1",
  "raw-window-handle",
  "serde",
  "serde_json",
@@ -3870,7 +3870,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=b00504cd3deda33c8efdb2a5f45af72f492a37a1#b00504cd3deda33c8efdb2a5f45af72f492a37a1"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=f4e63d32a12c68b26871fa84de8b034380ca87de#f4e63d32a12c68b26871fa84de8b034380ca87de"
 dependencies = [
  "ahash",
  "android-activity",
@@ -3954,8 +3954,9 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "wiz-base"
 version = "0.4.0"
-source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=11f8056e75755732e04341b75e6b49dd59f92f39#11f8056e75755732e04341b75e6b49dd59f92f39"
+source = "git+https://github.com/BatchRouter/CoreWiz.git?rev=bf703bc76b1582bc51911875769af5852b671fde#bf703bc76b1582bc51911875769af5852b671fde"
 dependencies = [
+ "libc",
  "tempfile",
  "windows-sys 0.61.2",
 ]
@@ -3963,7 +3964,7 @@ dependencies = [
 [[package]]
 name = "wiz-ui"
 version = "0.8.0"
-source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=b00504cd3deda33c8efdb2a5f45af72f492a37a1#b00504cd3deda33c8efdb2a5f45af72f492a37a1"
+source = "git+https://github.com/BatchRouter/DesignWiz.git?rev=f4e63d32a12c68b26871fa84de8b034380ca87de#f4e63d32a12c68b26871fa84de8b034380ca87de"
 dependencies = [
  "eframe",
  "egui",
@@ -3971,6 +3972,7 @@ dependencies = [
  "rfd",
  "wgpu",
  "windows-sys 0.61.2",
+ "wiz-base",
  "x11rb",
 ]
 

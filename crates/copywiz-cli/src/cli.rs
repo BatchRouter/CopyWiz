@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use copywiz_core::plan::Strategy;
 use copywiz_core::{copy, medium, Options};
+use wiz_base::json_text::escape_controls;
+use wiz_base::terminal::escape;
 
 const HELP: &str = "\
 CopyWiz - fast, honest file copy (copywiz, or cwz for short)
@@ -63,7 +65,7 @@ fn run(args: Vec<OsString>) -> Result<ExitCode, String> {
         Some("media") => {
             for p in it {
                 let p = PathBuf::from(p);
-                println!("{:?}\t{}", medium::detect(&p), printable(&p.display().to_string()));
+                println!("{:?}\t{}", medium::detect(&p), escape(&p.display().to_string(), &[]));
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -71,13 +73,6 @@ fn run(args: Vec<OsString>) -> Result<ExitCode, String> {
         Some("desktop") => desktop(it),
         _ => Err(format!("unknown command {cmd:?}")),
     }
-}
-
-/// File names can contain control characters; escape them so they can't drive the terminal.
-fn printable(text: &str) -> String {
-    text.chars()
-        .flat_map(|c| if c.is_control() { c.escape_default().collect() } else { vec![c] })
-        .collect()
 }
 
 fn desktop(args: impl Iterator<Item = OsString>) -> Result<ExitCode, String> {
@@ -155,7 +150,7 @@ fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> 
 
     let s = copy(&src, &dst, &o).map_err(|e| format!("{e}"))?;
     if json {
-        println!("{}", s.to_json());
+        println!("{}", escape_controls(s.to_json()));
     } else {
         println!(
             "{} files, {:.1} MB in {:.2}s ({:.0} MB/s, {} threads, {:?} -> {:?})",
@@ -184,19 +179,20 @@ fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> 
             println!("NOT preserved: {k} x{v}");
         }
         for e in s.errors.iter().take(20) {
-            eprintln!("error [{}] {}: {}", e.op, printable(&e.path), printable(&e.message));
+            eprintln!("error [{}] {}: {}", e.op, escape(&e.path, &[]), escape(&e.message, &[]));
         }
         if s.errors_total > 20 {
             eprintln!("... {} more errors (use --json)", s.errors_total - 20);
         }
     }
     Ok(if s.ok() { ExitCode::SUCCESS } else { ExitCode::from(1) })
-}
-
-#[cfg(test)]
+}#[cfg(test)]
 mod tests {
     #[test]
     fn control_characters_are_escaped() {
-        assert_eq!(super::printable("a\u{1b}[2J\n\u{9b}é"), "a\\u{1b}[2J\\n\\u{9b}é");
+        assert_eq!(
+            super::escape("a\u{1b}[2J\n\u{9b}\u{202e}é", &[]),
+            "a\\u{1b}[2J\\n\\u{9b}\\u{202e}é"
+        );
     }
 }
