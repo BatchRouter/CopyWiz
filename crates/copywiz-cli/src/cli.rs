@@ -2,20 +2,29 @@
 //! Hand-rolled argument parsing keeps the binary small.
 
 use std::ffi::OsString;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use copywiz_core::plan::Strategy;
-use copywiz_core::{copy, medium, Options};
+use copywiz_core::{copy, medium, sync, Options};
+use wiz_base::json_text::escape_controls;
+use wiz_base::terminal::escape;
 
 const HELP: &str = "\
 CopyWiz - fast, honest file copy (copywiz, or cwz for short)
 
 USAGE:
     copywiz copy [OPTIONS] <SRC> <DST>   copy a file, or a directory's contents, to DST
+    copywiz sync [OPTIONS] <SRC> <DST>   add new and changed files from one folder to another
     copywiz media <PATH>...              show the storage type behind each path
     copywiz desktop                      open the CopyWiz desktop app
     copywiz --version | --help
     (cwz is the same program: cwz copy SRC DST or cwz desktop)
+
+Run copywiz sync --help or copywiz media --help for command details.
+Use -- before paths that start with a hyphen.
 
 COPY OPTIONS:
     -j, --threads <N>             parallel copies (0 = automatic) [default: 0]
@@ -24,6 +33,7 @@ COPY OPTIONS:
         --no-clone                never try copy-on-write clones
         --no-times                do not copy timestamps
         --json                    print the full summary as JSON
+        --progress                report copy progress on standard error
         --chunk-threshold-mib <N> files >= N MiB may be copied in parallel chunks [default: 64]
         --chunk-mib <N>           chunk size for parallel copy [default: 16]
         --strategy <S>            force clone|os_copy|buffered|chunked (experiments)
@@ -36,6 +46,21 @@ COPY OPTIONS:
         --copy-flags <N|0xN>      Windows: extra COPY_FILE_* flags (experiments)
         --src-flags <N|0xN>       Windows: extra CreateFile flags for sources CopyWiz opens (experiments)
         --unbuffered-mib <N>      Windows: OS copies of files >= N MiB bypass the cache [default: 8192]
+";
+
+const SYNC_HELP: &str = "\
+Usage: copywiz sync [--dry-run] [--verify] [--json] <SRC> <DST>
+
+Add new and changed files from the folder SRC to the folder DST. Files that are only in DST stay.
+Files with the same size and modification time are taken as unchanged. With another time, their
+contents are compared. Links and special files in SRC are skipped. A link in DST, or a file where a
+folder goes, is an error, and nothing is written.
+
+    --dry-run   show what would be copied, and write nothing
+    --verify    compare all files of equal size by BLAKE3, and check each copy before it is used
+    --json      print the summary as JSON
+
+Use -- before paths that start with a hyphen.
 ";
 
 pub fn main() -> ExitCode {
@@ -61,23 +86,31 @@ fn run(args: Vec<OsString>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("media") => {
-            for p in it {
-                let p = PathBuf::from(p);
-                println!("{:?}\t{}", medium::detect(&p), printable(&p.display().to_string()));
+            let mut paths = Vec::new();
+            let mut literal = false;
+            for arg in it {
+                match (literal, arg.to_str()) {
+                    (false, Some("--")) => literal = true,
+                    (false, Some("-h" | "--help")) => {
+                        println!("Usage: copywiz media <PATH>...\nShow the storage type behind each path. Use -- before paths that start with a hyphen.");
+                        return Ok(ExitCode::SUCCESS);
+                    }
+                    _ => paths.push(PathBuf::from(arg)),
+                }
+            }
+            if paths.is_empty() {
+                return Err("media needs at least one path".into());
+            }
+            for p in paths {
+                println!("{:?}\t{}", medium::detect(&p), escape(&p.display().to_string(), &[]));
             }
             Ok(ExitCode::SUCCESS)
         }
         Some("copy") => copy_cmd(it),
+        Some("sync") => sync_cmd(it),
         Some("desktop") => desktop(it),
         _ => Err(format!("unknown command {cmd:?}")),
     }
-}
-
-/// File names can contain control characters; escape them so they can't drive the terminal.
-fn printable(text: &str) -> String {
-    text.chars()
-        .flat_map(|c| if c.is_control() { c.escape_default().collect() } else { vec![c] })
-        .collect()
 }
 
 fn desktop(args: impl Iterator<Item = OsString>) -> Result<ExitCode, String> {
@@ -104,6 +137,7 @@ fn desktop(args: impl Iterator<Item = OsString>) -> Result<ExitCode, String> {
 fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> {
     let mut o = Options::default();
     let mut json = false;
+    let mut progress = false;
     let mut paths: Vec<PathBuf> = Vec::new();
     let num = |it: &mut dyn Iterator<Item = OsString>, flag: &str| -> Result<u64, String> {
         it.next()
@@ -113,13 +147,22 @@ fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> 
     };
     while let Some(arg) = it.next() {
         match arg.to_str() {
+            Some("-h" | "--help") => {
+                print!("{HELP}");
+                return Ok(ExitCode::SUCCESS);
+            }
+            Some("--") => {
+                paths.extend(it.map(PathBuf::from));
+                break;
+            }
             Some("-j" | "--threads") => o.threads = num(&mut it, "--threads")? as usize,
             Some("--verify") => o.verify = true,
             Some("--no-clone") => o.allow_clone = false,
             Some("--no-times") => o.preserve_times = false,
             Some("--json") => json = true,
+            Some("--progress") => progress = true,
             Some("--chunk-threshold-mib") => o.chunk_threshold = num(&mut it, "--chunk-threshold-mib")?.saturating_mul(1 << 20),
-            Some("--chunk-mib") => o.chunk_size = num(&mut it, "--chunk-mib")?.max(1) << 20,
+            Some("--chunk-mib") => o.chunk_size = num(&mut it, "--chunk-mib")?.max(1).checked_mul(1 << 20).ok_or("--chunk-mib is too large")?,
             Some("--unbuffered-mib") => o.unbuffered_threshold = num(&mut it, "--unbuffered-mib")?.saturating_mul(1 << 20),
             Some("--pipeline") => o.pipeline = true,
             Some("--copyfile2") => o.copyfile2 = true,
@@ -132,7 +175,7 @@ fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> 
                 let n = parsed.ok_or(format!("bad {f} {v:?}"))?;
                 if f == "--copy-flags" { o.win_copy_flags = n } else { o.win_src_flags = n }
             }
-            Some("--retries") => o.retries = num(&mut it, "--retries")? as u32,
+            Some("--retries") => o.retries = u32::try_from(num(&mut it, "--retries")?).map_err(|_| "--retries is too large")?,
             Some("--adaptive") => o.adaptive = true,
             Some("--fixed") => o.adaptive = false,
             Some("--queue") => o.queue = true,
@@ -153,9 +196,27 @@ fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> 
     }
     let [src, dst] = <[PathBuf; 2]>::try_from(paths).map_err(|_| "copy needs exactly <SRC> <DST>".to_string())?;
 
-    let s = copy(&src, &dst, &o).map_err(|e| format!("{e}"))?;
+    if progress {
+        let last = Mutex::new(None::<Instant>);
+        o.progress = Some(Arc::new(move |sample| {
+            let mut last = last.lock().unwrap();
+            if !matches!(*last, Some(line) if line.elapsed() < Duration::from_secs(1)) {
+                let _ = writeln!(io::stderr().lock(), "CopyWiz: {} files processed, {} bytes copied", sample.files_done, sample.bytes_done);
+                *last = Some(Instant::now());
+            }
+        }));
+    }
+    let s = match copy(&src, &dst, &o) {
+        Ok(summary) => summary,
+        // Exit status 2 is for a command line that can't be read; this one could.
+        Err(e) => {
+            let what = format!("could not copy {} to {}: {e}", src.display(), dst.display());
+            eprintln!("copywiz: {}", escape(&what, &[]));
+            return Ok(ExitCode::FAILURE);
+        }
+    };
     if json {
-        println!("{}", s.to_json());
+        println!("{}", escape_controls(s.to_json()));
     } else {
         println!(
             "{} files, {:.1} MB in {:.2}s ({:.0} MB/s, {} threads, {:?} -> {:?})",
@@ -184,7 +245,7 @@ fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> 
             println!("NOT preserved: {k} x{v}");
         }
         for e in s.errors.iter().take(20) {
-            eprintln!("error [{}] {}: {}", e.op, printable(&e.path), printable(&e.message));
+            eprintln!("error [{}] {}: {}", e.op, escape(&e.path, &[]), escape(&e.message, &[]));
         }
         if s.errors_total > 20 {
             eprintln!("... {} more errors (use --json)", s.errors_total - 20);
@@ -193,10 +254,72 @@ fn copy_cmd(mut it: impl Iterator<Item = OsString>) -> Result<ExitCode, String> 
     Ok(if s.ok() { ExitCode::SUCCESS } else { ExitCode::from(1) })
 }
 
+fn sync_cmd(mut args: impl Iterator<Item = OsString>) -> Result<ExitCode, String> {
+    let mut o = Options::default();
+    let mut dry_run = false;
+    let mut json = false;
+    let mut paths = Vec::new();
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("-h" | "--help") => {
+                print!("{SYNC_HELP}");
+                return Ok(ExitCode::SUCCESS);
+            }
+            Some("--") => {
+                paths.extend(args.map(PathBuf::from));
+                break;
+            }
+            Some("--dry-run") => dry_run = true,
+            Some("--verify") => o.verify = true,
+            Some("--json") => json = true,
+            Some(flag) if flag.starts_with('-') && flag.len() > 1 => return Err(format!("unknown sync option {flag}")),
+            _ => paths.push(PathBuf::from(arg)),
+        }
+    }
+    let [src, dst] = <[PathBuf; 2]>::try_from(paths).map_err(|_| "sync needs exactly <SRC> <DST>".to_string())?;
+    let s = sync(&src, &dst, dry_run, &o);
+    if json {
+        println!("{}", escape_controls(s.to_json()));
+    } else {
+        if s.plan_complete {
+            if dry_run {
+                println!("Would copy {} files ({} updates) and create {} directories", s.files_to_copy, s.files_to_update, s.dirs_to_create);
+                for change in &s.changes {
+                    println!("  {} {}", change.action, escape(&change.path.display().to_string(), &[]));
+                }
+                if s.changes_truncated {
+                    println!("  ... {} more changes", s.files_to_copy - s.changes.len() as u64);
+                }
+            } else {
+                println!("Copied {} of {} planned files and created {} of {} planned directories", s.files_copied, s.files_to_copy, s.dirs_created, s.dirs_to_create);
+            }
+            println!("Unchanged: {} files. Skipped: {} entries.", s.files_unchanged, s.skipped);
+            if o.verify && !dry_run {
+                println!("verified: {} files, {} mismatches", s.verified_files, s.verify_mismatches);
+            }
+            for (k, v) in &s.dropped {
+                println!("NOT preserved: {k} x{v}");
+            }
+        } else {
+            eprintln!("copywiz: nothing was written");
+        }
+        for e in s.errors.iter().take(20) {
+            eprintln!("error [{}] {}: {}", e.op, escape(&e.path, &[]), escape(&e.message, &[]));
+        }
+        if s.errors_total > 20 {
+            eprintln!("... {} more errors (use --json)", s.errors_total - 20);
+        }
+    }
+    Ok(if s.ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn control_characters_are_escaped() {
-        assert_eq!(super::printable("a\u{1b}[2J\n\u{9b}é"), "a\\u{1b}[2J\\n\\u{9b}é");
+        assert_eq!(
+            super::escape("a\u{1b}[2J\n\u{9b}\u{202e}é", &[]),
+            "a\\u{1b}[2J\\n\\u{9b}\\u{202e}é"
+        );
     }
 }

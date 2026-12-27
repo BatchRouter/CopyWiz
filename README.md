@@ -108,6 +108,8 @@ cwz media C:\
 ```sh
 cwz copy --verify ./Photos ./Photos-verified
 cwz copy --json ./Photos ./Photos-report
+cwz sync --dry-run --json ./Photos ./Photos-backup
+cwz sync --verify ./Photos ./Photos-backup
 cwz media .
 cwz --help
 ```
@@ -115,6 +117,8 @@ cwz --help
 For a disposable demo, make a `Photos` folder in an empty directory and place any three small text files in it before running the verified copy. The final `verified` line reports how many regular files passed and how many mismatched. Use `cwz media` to see what CopyWiz detects about a path's storage.
 
 ## Features
+
+- **Sync one folder into another.** `cwz sync SRC DST` adds new files and replaces changed ones. Files that are only in `DST` stay. `--dry-run` shows what would be copied and writes nothing. Files with the same size and modification time are left alone; when only the time differs, their contents are compared. `--verify` compares all files of equal size by BLAKE3 and checks each copy before it replaces anything. `--json` prints the result as JSON. Each file is written beside its name and moved there when it is complete. Links and special files in `SRC` are skipped. A link in `DST` under a name that `SRC` has, or a file where a folder goes, stops the sync before anything is written.
 
 <a id="what-makes-it-fast"></a>
 
@@ -191,7 +195,7 @@ Read the four development reports and their cited papers in the [CopyWiz researc
 
 <a id="build"></a>
 
-Install stable Rust with Cargo and your platform's native linker. On Windows this is the MSVC C++ build toolchain. On macOS run `xcode-select --install` if Command Line Tools are missing. On Debian or Ubuntu install `build-essential`. CopyWiz declares Rust 1.80 and BuildWiz pins the version for the releases. [Rust installation](https://rustup.rs)
+Install stable Rust with Cargo and your platform's native linker. On Windows this is the MSVC C++ build toolchain. On macOS run `xcode-select --install` if Command Line Tools are missing. On Debian or Ubuntu install `build-essential`. The engine and the C library declare Rust 1.80, the programs 1.92, and BuildWiz pins the version for the releases. [Rust installation](https://rustup.rs)
 
 ```sh
 git clone https://github.com/BatchRouter/CopyWiz.git

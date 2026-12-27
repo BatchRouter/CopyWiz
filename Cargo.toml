@@ -50,4 +50,4 @@ codegen-units = 16
 
 # Keeps the scale of the screen on Linux. See third-party/README.md in DesignWiz.
 [patch.crates-io]
-winit = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "ae26ad803e9abc98a6f7986a2c3ecfc7e645e44d" }
+winit = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "891a30a0714d50de58800c0841cd8f591117dd36" }

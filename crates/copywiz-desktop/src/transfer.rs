@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 
 use copywiz_core::{Options, Summary};
 use same_file::Handle;
+use wiz_base::save::rename_new;
 
 pub struct Request {
     pub source: PathBuf,
@@ -179,11 +180,12 @@ fn place(staged: &Path, destination: &Path) -> io::Result<()> {
         let mode = meta.permissions().mode();
         if meta.is_dir() && mode & 0o200 == 0 {
             fs::set_permissions(staged, fs::Permissions::from_mode(mode | 0o200))?;
-            publish(staged, destination)?;
+            rename_new(staged, destination)?;
             return fs::set_permissions(destination, meta.permissions());
         }
     }
-    publish(staged, destination)
+    // A file that appears during the copy is never replaced.
+    rename_new(staged, destination)
 }
 
 /// Let the owner list and empty `folder` and all folders in it.
@@ -208,49 +210,6 @@ fn cancelled(options: &Options) -> bool {
     let live = options.live.as_ref();
     flag.is_some_and(|flag| flag.load(Ordering::Relaxed))
         || live.is_some_and(|live| live.is_stopped())
-}
-
-/// Promote the staged copy on the same filesystem. The kernel checks for an existing
-/// name during the rename so a file that appears during a copy cannot be replaced.
-#[cfg(unix)]
-fn publish(source: &Path, destination: &Path) -> io::Result<()> {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
-    let source = CString::new(source.as_os_str().as_bytes())?;
-    let destination = CString::new(destination.as_os_str().as_bytes())?;
-    // Both strings are owned and NUL-terminated for the duration of the OS call.
-    #[cfg(target_os = "linux")]
-    let result = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            source.as_ptr(),
-            libc::AT_FDCWD,
-            destination.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    #[cfg(target_os = "macos")]
-    let result =
-        unsafe { libc::renamex_np(source.as_ptr(), destination.as_ptr(), libc::RENAME_EXCL) };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-#[cfg(windows)]
-fn publish(source: &Path, destination: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
-    let source: Vec<u16> = source.as_os_str().encode_wide().chain([0]).collect();
-    let destination: Vec<u16> = destination.as_os_str().encode_wide().chain([0]).collect();
-    // Both strings remain valid during the call. Zero flags disallow replacement or cross-volume copying.
-    if unsafe { MoveFileExW(source.as_ptr(), destination.as_ptr(), 0) } != 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
 }
 
 #[cfg(test)]

@@ -19,7 +19,7 @@ use eframe::egui::{self, Ui};
 use transfer::{Outcome, Request};
 use wiz_ui::metrics::SPACE;
 use wiz_ui::transfer::{Action, Amount, Speed, State, Transfer};
-use wiz_ui::{checkbox, Button, Header, Icon, Product};
+use wiz_ui::{checkbox, Button, Header, Icon, Notice, Product};
 #[cfg(any(target_os = "linux", windows))]
 use wiz_ui::{settings::settings_card, switch};
 
@@ -326,7 +326,7 @@ impl Desktop {
                 *on = takeover::is_on();
             }
             if let Some(problem) = problem {
-                ui.label(problem.as_str());
+                let _ = Notice::error(problem).show(ui);
             }
         });
     }
@@ -380,7 +380,7 @@ impl eframe::App for Desktop {
                     }
                     self.action(ui);
                     if let Some(notice) = self.notice {
-                        ui.label(notice);
+                        let _ = Notice::warning(notice).show(ui);
                     }
                     if let Some(outcome) = &self.outcome {
                         ui.separator();
@@ -416,10 +416,10 @@ fn show_result(ui: &mut Ui, outcome: &Result<Outcome, String>) {
             show_summary(ui, summary);
         }
         Ok(Outcome::Cancelled) => {
-            ui.label("Copy cancelled. The staged copy was discarded.");
+            let _ = Notice::info("Copy cancelled. The staged copy was discarded.").show(ui);
         }
         Err(message) => {
-            ui.label(message);
+            let _ = Notice::error(message).show(ui);
         }
     }
 }
