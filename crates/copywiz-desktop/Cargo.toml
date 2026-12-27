@@ -15,7 +15,7 @@ eframe = { version = "0.34.3", default-features = false, features = ["accesskit"
 rfd = "0.17.2"
 same-file = "1"
 tempfile = "3"
-wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "ae26ad803e9abc98a6f7986a2c3ecfc7e645e44d", features = ["window"] }
+wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b00504cd3deda33c8efdb2a5f45af72f492a37a1", features = ["window"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 libc = "0.2"
@@ -27,7 +27,7 @@ x11rb = "0.13"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry"] }
 
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
-filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "2f9988aba1038d669dbf6dda78b6e442d73fcf8b" }
+filewiz = { git = "https://github.com/BatchRouter/FileWiz.git", rev = "a35048a892bd754e07cf804880c029f668e96951" }
 
 [build-dependencies]
 winresource = { version = "0.1.34", default-features = false }
