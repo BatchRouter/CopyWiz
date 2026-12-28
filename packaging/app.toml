@@ -6,7 +6,7 @@ publisher = "BatchRouter <hello@batchrouter.com>"
 publisher-url = "https://batchrouter.com"
 commands = ["cwz", "copywiz"]
 window = "copywiz-desktop"
-git-libraries = ["BatchRouter/CoreWiz", "BatchRouter/DesignWiz", "BatchRouter/FileWiz"]
+git-libraries = ["BatchRouter/CoreWiz", "BatchRouter/DesignWiz", "BatchRouter/FileWiz", "BatchRouter/ContextWiz"]
 summary = "Copy files and folders and verify the result"
 description = """
 CopyWiz picks the quickest way to move every file, checks every byte with
