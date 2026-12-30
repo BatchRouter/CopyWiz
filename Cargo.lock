@@ -651,7 +651,7 @@ dependencies = [
 
 [[package]]
 name = "copywiz-cli"
-version = "0.5.9"
+version = "0.5.10"
 dependencies = [
  "copywiz-core",
  "serde_json",
@@ -662,7 +662,7 @@ dependencies = [
 
 [[package]]
 name = "copywiz-core"
-version = "0.5.9"
+version = "0.5.10"
 dependencies = [
  "blake3",
  "rayon",
@@ -676,7 +676,7 @@ dependencies = [
 
 [[package]]
 name = "copywiz-desktop"
-version = "0.5.9"
+version = "0.5.10"
 dependencies = [
  "copywiz-core",
  "eframe",
@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "copywiz-ffi"
-version = "0.5.9"
+version = "0.5.10"
 dependencies = [
  "copywiz-core",
 ]
