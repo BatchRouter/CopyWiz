@@ -15,7 +15,7 @@ eframe = { version = "0.34.3", default-features = false, features = ["accesskit"
 rfd = "0.17.2"
 same-file = "1"
 tempfile = "3"
-wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "bf703bc76b1582bc51911875769af5852b671fde", default-features = false }
+wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "5cb5549b8790dd4927aa17c77ad509c290bfbc69", default-features = false }
 wiz-ui = { git = "https://github.com/BatchRouter/DesignWiz.git", rev = "b06f703e614d0c22d9ce2803d550a06e2d779ea9", features = ["window"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

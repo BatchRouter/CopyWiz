@@ -402,6 +402,24 @@ mod tests {
         assert!(!matched.insert(destination_name(&file, Path::new("a"))));
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn publishing_a_sync_rejects_embedded_nuls_without_moving_the_prefix() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = root.path().join("staged");
+        let target = root.path().join("target");
+        fs::write(&staged, "ours").unwrap();
+        for (from, to) in [
+            (root.path().join("staged\0suffix"), target.clone()),
+            (staged.clone(), root.path().join("target\0suffix")),
+        ] {
+            let error = crate::take_free_name(&from, &to).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+            assert_eq!(fs::read(&staged).unwrap(), b"ours");
+            assert!(!target.try_exists().unwrap());
+        }
+    }
+
     #[test]
     fn two_new_jobs_cannot_replace_each_other_even_without_a_case_sensitive_source() {
         let root = tempfile::tempdir().unwrap();
