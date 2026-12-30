@@ -422,8 +422,12 @@ fn names_that_differ_only_in_case_do_not_replace_each_other() {
         return; // This disk takes them as one name.
     }
     write(&src.join("name"), "second, longer");
+    // Sorted between Name and name. A distinct hard link must not make
+    // the planner forget the first spelling when it reaches the second.
+    write(&src.join("Other"), "third");
     write(&dst.join("name"), "old");
     fs::hard_link(dst.join("name"), dst.join("Name")).unwrap();
+    fs::hard_link(dst.join("name"), dst.join("Other")).unwrap();
     let done = apply(&src, &dst);
     assert!(!done.ok() && !done.plan_complete);
     assert_eq!(read(&dst.join("name")), "old");
