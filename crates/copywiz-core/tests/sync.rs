@@ -384,6 +384,12 @@ fn names_that_differ_only_in_case_do_not_replace_each_other() {
         return;
     }
     write(&src.join("Name"), "first");
+    // fsutil can report access denied and still exit successfully.
+    // Verify the fixture before writing a second name for the same file.
+    if src.join("name").try_exists().unwrap() {
+        eprintln!("skipped: the source folder still treats Name and name as one file");
+        return;
+    }
     write(&src.join("name"), "second, longer");
     // Both new: one is written, the other refused.
     let done = apply(&src, &dst);
