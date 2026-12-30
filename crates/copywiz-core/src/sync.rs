@@ -2,7 +2,7 @@
 //! and nothing in the destination is removed. This module decides what to copy; the files are
 //! then written by the same code as a normal copy.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -177,6 +177,18 @@ fn resolve(dst: &Path) -> io::Result<PathBuf> {
     ))
 }
 
+// A second reference to a single-link file is always a conflict. For a hard
+// link, keep every spelling already matched to this file, even when other
+// names for the same file occur between the two conflicting entries.
+fn destination_name(file: &crate::Identity, rel: &Path) -> ((u64, u64), String) {
+    let name = if file.links == 1 {
+        String::new()
+    } else {
+        rel.to_string_lossy().to_lowercase()
+    };
+    (file.id, name)
+}
+
 fn plan(from: &Path, to: &Path, opts: &Options, summary: &mut SyncSummary) -> Plan {
     let mut plan = Plan::default();
     let mut missing: Vec<_> = to
@@ -193,7 +205,7 @@ fn plan(from: &Path, to: &Path, opts: &Options, summary: &mut SyncSummary) -> Pl
         plan.dirs.push((dir.to_path_buf(), meta));
     }
     // Destination files already matched to a source name, to find two names that lead to one file.
-    let mut matched: HashMap<(u64, u64), String> = HashMap::new();
+    let mut matched = HashSet::new();
     let mut twice: HashSet<(u64, u64)> = HashSet::new();
 
     let mut entries = walkdir::WalkDir::new(from)
@@ -258,15 +270,10 @@ fn plan(from: &Path, to: &Path, opts: &Options, summary: &mut SyncSummary) -> Pl
         summary.files_total += 1;
         if old.is_some() {
             if let Some(file) = crate::identity(&target) {
-                let name = rel.to_string_lossy().to_lowercase();
-                // A file with one name that two source names lead to, or two spellings of one
-                // name. Other names of a hard-linked file are two files to a sync.
-                if let Some(first) = matched.insert(file.id, name.clone()) {
-                    if file.links == 1 || first == name {
-                        twice.insert(file.id);
-                        summary.error(entry.path(), "inspect", "two source names lead to one destination file, which may not tell upper and lower case apart");
-                        continue;
-                    }
+                if !matched.insert(destination_name(&file, rel)) {
+                    twice.insert(file.id);
+                    summary.error(entry.path(), "inspect", "two source names lead to one destination file, which may not tell upper and lower case apart");
+                    continue;
                 }
             }
         }
@@ -376,4 +383,70 @@ fn apply(
         summary.error(to, "copy", "the sync was cancelled");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interleaved_hard_links_do_not_hide_a_collision() {
+        let file = crate::Identity {
+            id: (1, 2),
+            links: 2,
+        };
+        let mut matched = HashSet::new();
+        for name in ["A", "B"] {
+            assert!(matched.insert(destination_name(&file, Path::new(name))));
+        }
+        assert!(!matched.insert(destination_name(&file, Path::new("a"))));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn publishing_a_sync_rejects_embedded_nuls_without_moving_the_prefix() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = root.path().join("staged");
+        let target = root.path().join("target");
+        fs::write(&staged, "ours").unwrap();
+        for (from, to) in [
+            (root.path().join("staged\0suffix"), target.clone()),
+            (staged.clone(), root.path().join("target\0suffix")),
+        ] {
+            let error = crate::take_free_name(&from, &to).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+            assert_eq!(fs::read(&staged).unwrap(), b"ours");
+            assert!(!target.try_exists().unwrap());
+        }
+    }
+
+    #[test]
+    fn two_new_jobs_cannot_replace_each_other_even_without_a_case_sensitive_source() {
+        let root = tempfile::tempdir().unwrap();
+        let from = root.path().join("from");
+        let to = root.path().join("to");
+        fs::create_dir(&from).unwrap();
+        fs::create_dir(&to).unwrap();
+        fs::write(from.join("first"), "one").unwrap();
+        fs::write(from.join("second"), "two").unwrap();
+        let opts = Options {
+            verify: true,
+            threads: 2,
+            ..Options::default()
+        };
+        let mut summary = SyncSummary::default();
+        let mut jobs = plan(&from, &to, &opts, &mut summary);
+        assert!(summary.ok());
+        assert_eq!(jobs.files.len(), 2);
+        // Model the two names landing on one path on every filesystem.
+        jobs.files[0].dst = to.join("name");
+        jobs.files[1].dst = to.join("name");
+        apply(&from, &to, jobs, &opts, &mut summary).unwrap();
+        assert_eq!((summary.files_copied, summary.errors_total), (1, 1));
+        assert!(matches!(
+            fs::read_to_string(to.join("name")).unwrap().as_str(),
+            "one" | "two"
+        ));
+        assert_eq!(fs::read_dir(&to).unwrap().count(), 1);
+    }
 }

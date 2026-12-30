@@ -16,7 +16,7 @@ walkdir.workspace = true
 blake3.workspace = true
 reflink-copy.workspace = true
 # Moving a new file to its name without replacing one that appeared meanwhile.
-wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "bf703bc76b1582bc51911875769af5852b671fde", default-features = false }
+wiz-base = { git = "https://github.com/BatchRouter/CoreWiz.git", rev = "5cb5549b8790dd4927aa17c77ad509c290bfbc69", default-features = false }
 
 # For wiz-base's way to take a free name.
 [target.'cfg(unix)'.dependencies]

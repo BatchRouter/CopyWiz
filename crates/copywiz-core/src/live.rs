@@ -17,6 +17,9 @@ pub struct Live {
     files_total: AtomicU64,
     bytes: AtomicU64,
     bytes_total: AtomicU64,
+    // Captured at the source, even if a copy finishes before a polling thread runs.
+    #[cfg(test)]
+    first_step: AtomicU64,
     /// The totals came from [`Live::expect`], so a copy does not add its own.
     expected: AtomicBool,
     current: Mutex<PathBuf>,
@@ -123,6 +126,10 @@ impl<'a> Meter<'a> {
         self.counted.fetch_add(n, Relaxed);
         if let Some(live) = self.live {
             live.bytes.fetch_add(n, Relaxed);
+            #[cfg(test)]
+            if n > 0 {
+                let _ = live.first_step.compare_exchange(0, n, Relaxed, Relaxed);
+            }
             live.wait();
         }
         if self.live.is_some_and(Live::is_stopped) || self.cancel.is_some_and(|c| c.load(Relaxed)) {
@@ -155,6 +162,45 @@ impl<'a> Meter<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_file_reports_bytes_during_copy() {
+        use crate::{copy, CopyStrategy::*, Options};
+        use std::{fs, sync::Arc};
+
+        let folder = tempfile::tempdir().unwrap();
+        let src = folder.path().join("source");
+        let dst = folder.path().join("copy");
+        let size = 70_000_000;
+        fs::write(&src, vec![7; size]).unwrap();
+        for (strategy, verify) in [
+            (OsCopy, false),
+            (Buffered, false),
+            (Buffered, true),
+            (Chunked, false),
+            (Chunked, true),
+        ] {
+            let live = Arc::new(Live::default());
+            let opts = Options {
+                force_strategy: Some(strategy),
+                verify,
+                allow_clone: false,
+                live: Some(live.clone()),
+                ..Options::default()
+            };
+            assert!(copy(&src, &dst, &opts).unwrap().ok());
+            let first = live.first_step.load(Relaxed);
+            // Windows chooses the callback size. Other platforms without
+            // stepped OS copies report their bytes only on completion.
+            match strategy {
+                OsCopy if cfg!(windows) => assert!((1..=size as u64).contains(&first)),
+                OsCopy if !cfg!(target_os = "linux") => {}
+                _ => assert!((1..size as u64).contains(&first), "{strategy:?} {verify}: {first}"),
+            }
+            assert_eq!(live.bytes(), (size as u64, size as u64));
+            fs::remove_file(&dst).unwrap();
+        }
+    }
 
     #[test]
     fn a_failed_attempt_takes_its_bytes_back() {
